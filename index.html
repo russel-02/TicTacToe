@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Tic Tac Toe — Multiplayer</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app">
+    <header>
+      <h1>Tic Tac Toe — Multiplayer</h1>
+    </header>
+
+    <main class="main">
+      <aside class="panel">
+        <div class="panel-section">
+          <label class="field">
+            Game Key
+            <input id="gameKey" placeholder="Enter key or generate" />
+          </label>
+          <div class="row">
+            <button id="generateKey">Generate</button>
+            <button id="copyKey">Copy</button>
+          </div>
+
+          <div class="row">
+            <button id="createBtn" class="primary">Create Game \ Join Game</button>
+          </div>
+        </div>
+
+        <div class="panel-section status-section">
+          <div id="yourRole" class="status-line">Not connected</div>
+          <div id="playersInfo" class="status-line"></div>
+          <div id="turnInfo" class="status-line"></div>
+        </div>
+
+        <div class="panel-section">
+          <div id="scores" class="scores">Scores: —</div>
+          <div class="row">
+            <button id="exitBtn">Exit Game</button>
+          </div>
+        </div>
+
+        <div class="panel-footer">
+          Open two instances (or two tabs) and use the same key to play.
+        </div>
+      </aside>
+
+      <section class="board-area">
+        <div id="board" class="board" aria-label="tic tac toe board"></div>
+        <div class="footer-note">Tap a cell when it's your turn. Overlays are used for messages.</div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Overlay / modal -->
+  <div id="overlay" class="overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal">
+      <h3 id="modalTitle"></h3>
+      <div id="modalMessage"></div>
+      <div id="modalButtons" class="modal-buttons"></div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
