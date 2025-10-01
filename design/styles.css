@@ -6,11 +6,20 @@
   --neon-blue: #00e5ff;
 }
 
+@font-face {
+    font-family: 'Arcade';
+    src: url('/font/HyperspaceBold-GM0g.ttf') format('truetype');
+    font-weight: normal;
+    font-style: normal;
+    font-display: swap;
+}
+
 *{box-sizing:border-box}
 html,body{
   height:100%;
   margin:0;
-  font-family:sans-serif; 
+  font-family:Arcade; 
+  letter-spacing: 5px;
   background: linear-gradient(180deg,#1c2641 0%, #1e4569 100%); 
   color:#e6eef6;
   -webkit-font-smoothing:antialiased;
@@ -28,7 +37,7 @@ html,body{
 
 header h1{
   margin:0 0 10px 0;
-  font-size:30px;
+  font-size:45px;
   color:white;
   text-align:center;
 }
@@ -49,7 +58,8 @@ header h1{
 }
 
 .panel-footer{
-  margin-top: 20px;
+  margin-top: 10px;
+  font-size: 10px;
 }
 
 .board-area{
@@ -183,13 +193,13 @@ button:hover{opacity:0.95}
 }
 
 .status-line{
-  font-size:14px;
+  font-size:10px;
   color:var(--muted);
   margin:6px 0;
 }
 
 .scores{
-  font-size:14px;
+  font-size:10px;
   color:var(--muted);
   margin:8px 0;
 }
@@ -197,7 +207,7 @@ button:hover{opacity:0.95}
 .footer-note{
   margin-top:14px;
   color:var(--muted);
-  font-size:13px;
+  font-size:10px;
 }
 
 /* overlay/modal */

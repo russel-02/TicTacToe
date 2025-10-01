@@ -1,4 +1,4 @@
-export const DEBUG = true; // set false for less console noise
+export const DEBUG = false; // set false for less console noise
 
 export const FINAL_DISPLAY_MS = 2000; //delay on the final display of winner/draw
 export const DROP_CONFIRM_MS = 1200; //delay on the confirm drop (exit) action

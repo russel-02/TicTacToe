@@ -27,7 +27,7 @@ export class TicTacToeComponent {
     this.copyKeyBtn = document.createElement('button');
     this.row2 = document.createElement('div');
     this.createBtn = document.createElement('button');
-    // this.joinBtn = document.createElement('button');
+    this.joinBtn = document.createElement('button');
 
     // status section
     this.panelSectionStatus = document.createElement('div');
@@ -60,7 +60,7 @@ export class TicTacToeComponent {
   setAttributes() {
     // top-level
     this.app.className = 'app';
-    this.title.textContent = 'Tic Tac Toe — Multiplayer';
+    this.title.textContent = 'Tic Tac Toe';
 
     // main / aside
     this.main.className = 'main';
@@ -82,10 +82,10 @@ export class TicTacToeComponent {
     this.row2.className = 'row';
     this.createBtn.id = 'createBtn';
     this.createBtn.className = 'primary';
-    this.createBtn.textContent = 'Create Game / Join Game';
-    // this.joinBtn.id = 'joinBtn';
-    // this.joinBtn.className = 'secondary';
-    // this.joinBtn.textContent = 'Join Game';
+    this.createBtn.textContent = 'Create Game';
+    this.joinBtn.id = 'joinBtn';
+    this.joinBtn.className = 'secondary';
+    this.joinBtn.textContent = 'Join Game';
 
     // status section
     this.panelSectionStatus.className = 'panel-section status-section';
@@ -141,7 +141,7 @@ export class TicTacToeComponent {
     this.row1.appendChild(this.generateKeyBtn);
     this.row1.appendChild(this.copyKeyBtn);
     this.row2.appendChild(this.createBtn);
-    // this.row2.appendChild(this.joinBtn);
+    this.row2.appendChild(this.joinBtn);
     this.panelSection1.appendChild(this.labelField);
     this.panelSection1.appendChild(this.row1);
     this.panelSection1.appendChild(this.row2);
