@@ -69,7 +69,7 @@ export class TicTacToeComponent {
     // panel section 1 - game key + buttons
     this.panelSection1.className = 'panel-section';
     this.labelField.className = 'field';
-    this.labelField.textContent = 'Game Key'; // input appended later
+    this.labelField.textContent = 'Game Key'; 
     this.inputGameKey.id = 'gameKey';
     this.inputGameKey.setAttribute('placeholder', 'Enter key or generate');
 
@@ -137,7 +137,7 @@ export class TicTacToeComponent {
     this.header.appendChild(this.title);
 
     // panel section 1
-    this.labelField.appendChild(this.inputGameKey); // input appears after the label text
+    this.labelField.appendChild(this.inputGameKey); 
     this.row1.appendChild(this.generateKeyBtn);
     this.row1.appendChild(this.copyKeyBtn);
     this.row2.appendChild(this.createBtn);

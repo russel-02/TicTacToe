@@ -12,12 +12,10 @@ const copyKeyBtn = document.getElementById("copyKey");
 const createBtn = document.getElementById("createBtn");
 const joinBtn = document.getElementById("joinBtn");
 const exitBtn = document.getElementById("exitBtn");
-
 const yourRoleEl = document.getElementById("yourRole");
 const turnInfoEl = document.getElementById("turnInfo");
 const playersInfoEl = document.getElementById("playersInfo");
 const boardEl = document.getElementById("board");
-
 const scoresEl = document.getElementById("scores");
 
 class TicTacToeApp {
@@ -41,8 +39,6 @@ class TicTacToeApp {
 
     // Guard so we handle game over only once per finished game.
     this._gameOverHandled = false;
-    // remember last winner (optional, for debugging)
-    this._lastWinner = null;
     // last active AbortController for polling
     this._lastPollController = null;
     // prevent concurrent pollNow runs
@@ -78,7 +74,6 @@ class TicTacToeApp {
     // ---- handle unload/refresh/close like Exit button ----
     this._sendResetOnUnload = () => {
       if (!this.state || !this.state.gameKey || this.state.isSpectator) {
-        // nothing to do for spectators or if not in a game
         try {
           this.resetLocalState();
         } catch (e) {}
@@ -87,50 +82,33 @@ class TicTacToeApp {
 
       const key = encodeURIComponent(this.state.gameKey);
       const resetUrlWithQuery = `${cfg.ENDPOINTS.reset}?key=${key}`;
-
-      // 1) best - fetch keepalive GET (lets servers that expect GET work)
       try {
         if (typeof fetch === "function") {
-          // do not await; keepalive flag tells the browser to attempt to complete the request
           fetch(resetUrlWithQuery, { method: "GET", keepalive: true }).catch(
             () => {}
           );
         }
-      } catch (e) {
-        // ignore sync fetch errors and continue to other fallbacks
-      }
+      } catch (e) {}
 
-      // 2) fallback - navigator.sendBeacon (sends a POST; server must accept POST or query param)
       try {
         if (navigator.sendBeacon) {
-          // send key as form-encoded body so servers that expect POST can read it
           const form = new URLSearchParams();
           form.append("key", this.state.gameKey);
-          // sendBeacon accepts Blob, FormData, string etc.
           navigator.sendBeacon(cfg.ENDPOINTS.reset, form.toString());
         }
-      } catch (e) {
-        // ignore
-      }
+      } catch (e) {}
 
-      // 3) last resort - synchronous XHR GET (blocking, deprecated, but sometimes more reliable)
       try {
         const xhr = new XMLHttpRequest();
-        xhr.open("GET", resetUrlWithQuery, false); // false => synchronous
+        xhr.open("GET", resetUrlWithQuery, false);
         xhr.send(null);
-      } catch (e) {
-        // ignore
-      }
+      } catch (e) {}
 
-      // Immediately clear local session/UI (same as Exit button)
       try {
         this.resetLocalState();
-      } catch (e) {
-        /* swallow */
-      }
+      } catch (e) {}
     };
 
-    // pagehide is more reliable in some browsers (and works with bfcache flows); beforeunload covers others
     window.addEventListener("pagehide", this._sendResetOnUnload);
     window.addEventListener("beforeunload", this._sendResetOnUnload);
   }
@@ -145,23 +123,18 @@ class TicTacToeApp {
       return;
     }
 
-    // Prevent double-clicks/races
     createBtn.disabled = true;
     joinBtn.disabled = true;
     generateKeyBtn.disabled = true;
-
-    // Tentatively set key for UI; we'll clear it if the attempt fails
     this.state.gameKey = key;
     this.state.isSpectator = false;
     this.state.gameOver = null;
 
     try {
-      // Call create API for both Create and Join (as requested)
       let created;
       try {
         created = await api.safeCreate(key);
       } catch (e) {
-        console.error(e);
         modal.showOverlay(
           "Network error",
           "Could not contact server. Check backend and CORS."
@@ -172,8 +145,6 @@ class TicTacToeApp {
       }
 
       const txt = created && created.text ? (created.text || "").trim() : "";
-
-      // If server explicitly says game already started -> become spectator
       if (
         /```math?\s*game\s*already\s*started\s*```?/i.test(txt) ||
         /\balready\s+started\b/i.test(txt)
@@ -194,7 +165,6 @@ class TicTacToeApp {
         return;
       }
 
-      // Parse assigned tile if present
       let assigned = parser.parseAssignedTileFromResponse(txt);
       if (!assigned && txt.length === 1 && /[XOxo]/.test(txt[0]))
         assigned = txt[0].toUpperCase();
@@ -202,7 +172,6 @@ class TicTacToeApp {
       // ---------- Create flow ----------
       if (isCreate) {
         if (assigned === "X") {
-          // Success: we're X
           this.state.isSpectator = false;
           this.state.myTile = "X";
           this.state.board = utils.emptyBoard();
@@ -222,7 +191,6 @@ class TicTacToeApp {
         }
 
         if (assigned === "O") {
-          // create returned O -> game already existed; tell user to Join
           modal.showOverlay(
             "Game was already created",
             "Game was already created — press Join to play."
@@ -232,11 +200,9 @@ class TicTacToeApp {
           return;
         }
 
-        // No X/O parsed or created.ok === false -> inspect text or show generic failure
         if (!created.ok) {
           const low = (txt || "").toLowerCase();
           if (/\b(started|full|busy|too many)\b/.test(low)) {
-            // treat as spectator
             this.state.isSpectator = true;
             this.state.myTile = null;
             this.state.board = utils.emptyBoard();
@@ -270,7 +236,6 @@ class TicTacToeApp {
           return;
         }
 
-        // created.ok but no tile parsed
         modal.showOverlay(
           "Unexpected response",
           txt ||
@@ -282,18 +247,14 @@ class TicTacToeApp {
       }
 
       // ---------- Join flow ----------
-      // Join must NOT return X as success — if server returned X we reset that key (cleanup)
       if (!isCreate) {
-        // If server gave O, verify an X really exists (avoid double-join -> spurious O)
         if (assigned === "O") {
           let info = null;
           try {
             const checkRes = await api.checkGame(key);
             if (checkRes && checkRes.ok)
               info = parser.parseCheckResponse(checkRes.text);
-          } catch (e) {
-            if (cfg.DEBUG) console.warn("check failed", e);
-          }
+          } catch (e) {}
 
           const playersNow =
             info && typeof info.players === "number"
@@ -304,7 +265,6 @@ class TicTacToeApp {
               ? 1
               : 0;
 
-          // Accept O only if server confirms X present (game started or 2 players)
           if (playersNow >= 2 || (info && info.started)) {
             this.state.isSpectator = false;
             this.state.myTile = "O";
@@ -324,13 +284,9 @@ class TicTacToeApp {
             return;
           }
 
-          // Spurious O (no X present) — reset server so it doesn't leave a stray O
           try {
             await api.resetGame(key);
-          } catch (e) {
-            if (cfg.DEBUG) console.warn("reset failed", e);
-          }
-          // small wait to give server time to clear
+          } catch (e) {}
           await utils.wait(300);
 
           modal.showOverlay(
@@ -342,13 +298,10 @@ class TicTacToeApp {
           return;
         }
 
-        // If assigned was X, the join attempt accidentally created X. Clean it up immediately.
         if (assigned === "X") {
           try {
             await api.resetGame(key);
-          } catch (e) {
-            if (cfg.DEBUG) console.warn("reset failed", e);
-          }
+          } catch (e) {}
           await utils.wait(300);
           modal.showOverlay(
             "Game not found",
@@ -359,11 +312,9 @@ class TicTacToeApp {
           return;
         }
 
-        // No X/O parsed and server returned an error or ambiguous result
         if (!created.ok) {
           const low = (txt || "").toLowerCase();
           if (/\b(started|full|busy|too many)\b/.test(low)) {
-            // join failed because game already started/full -> become spectator
             this.state.isSpectator = true;
             this.state.myTile = null;
             this.state.board = utils.emptyBoard();
@@ -388,7 +339,6 @@ class TicTacToeApp {
           return;
         }
 
-        // created.ok but no assignment parsed
         modal.showOverlay(
           "Unexpected response",
           txt || "Server returned an unexpected response when joining the game."
@@ -398,7 +348,6 @@ class TicTacToeApp {
         return;
       }
     } finally {
-      // Ensure UI gets re-enabled appropriately (updateUIForRole will also reset button state correctly)
       createBtn.disabled = false;
       joinBtn.disabled = false;
       generateKeyBtn.disabled = false;
@@ -425,50 +374,35 @@ class TicTacToeApp {
       } catch (e) {}
       this._lastPollController = null;
     }
-    // ensure flag cleared so future polls can start cleanly
     this._pollInProgress = false;
   }
 
-  // change signature to accept optional 'force' flag
   async pollNow(force = false) {
     if (!this.state.gameKey) return;
 
-    // If another poll is running, skip unless caller forced a poll.
     if (this._pollInProgress) {
       if (!force) {
-        if (cfg.DEBUG)
-          console.log("[pollNow] skipped because another poll is in progress");
         return;
       }
-      if (cfg.DEBUG)
-        console.log("[pollNow] force requested: aborting previous poll");
 
-      // abort the previous poll's controller so it returns quickly
       if (this._lastPollController) {
         try {
           this._lastPollController.abort();
         } catch (e) {}
       }
 
-      // wait a short time for the previous poll to clear the in-progress flag
       const start = Date.now();
-      const timeout = 1000; // 1s max wait (tunable)
+      const timeout = 1000;
       while (this._pollInProgress && Date.now() - start < timeout) {
         await utils.wait(20);
       }
       if (this._pollInProgress) {
-        if (cfg.DEBUG)
-          console.log(
-            "[pollNow] previous poll did not finish in time; skipping"
-          );
         return;
       }
     }
 
-    // mark poll in progress
     this._pollInProgress = true;
 
-    // Abort any previous in-flight controller (defensive)
     if (this._lastPollController) {
       try {
         this._lastPollController.abort();
@@ -479,7 +413,6 @@ class TicTacToeApp {
     this._lastPollController = controller;
 
     try {
-      // Use direct fetch here so we can pass the AbortController signal
       const [checkRes, boardRes] = await Promise.all([
         fetch(
           `${cfg.ENDPOINTS.check}?key=${encodeURIComponent(
@@ -510,16 +443,11 @@ class TicTacToeApp {
             : 0;
       }
 
-      // If the server reports zero players (game removed) -> exit local session immediately (unless auto-restarting)
       if (
         !this.isAutoRestarting &&
         typeof playersNow === "number" &&
         playersNow === 0
       ) {
-        if (cfg.DEBUG)
-          console.log(
-            "[pollNow] server reports 0 players; exiting local session"
-          );
         modal.showOverlay(
           "Game ended",
           "The game was closed — exiting session."
@@ -531,18 +459,12 @@ class TicTacToeApp {
         return;
       }
 
-      // Detect player drop
       const prev = this.state.prevPlayers;
       if (prev >= 2 && playersNow < 2) {
         if (this.isAutoRestarting) {
-          if (cfg.DEBUG)
-            console.log(
-              "[pollNow] players dropped but auto-restarting; ignoring."
-            );
+          // ignore while auto-restarting
         } else {
           if (cfg.EXIT_ON_PLAYER_LEAVE_IMMEDIATE) {
-            if (cfg.DEBUG)
-              console.log("[pollNow] player left -> exiting immediately");
             modal.showOverlay(
               "Player left",
               "A player has left the game. Session will close."
@@ -555,11 +477,6 @@ class TicTacToeApp {
           } else {
             if (!this.state.playersLastDropTime) {
               this.state.playersLastDropTime = Date.now();
-              if (cfg.DEBUG)
-                console.log(
-                  "[pollNow] players dropped, start drop timer",
-                  this.state.playersLastDropTime
-                );
             }
           }
         }
@@ -567,19 +484,13 @@ class TicTacToeApp {
         this.state.playersLastDropTime = null;
       }
 
-      // Update prevPlayers AFTER we manage the drop timer
       this.state.prevPlayers = playersNow;
 
-      // If drop persists beyond grace period and we are not auto-restarting, treat as opponent left
       if (
         this.state.playersLastDropTime &&
         !this.isAutoRestarting &&
         Date.now() - this.state.playersLastDropTime >= cfg.DROP_CONFIRM_MS
       ) {
-        if (cfg.DEBUG)
-          console.log(
-            "[pollNow] confirmed opponent left; resetting local session"
-          );
         modal.showOverlay(
           "Opponent left",
           "The other player left the game. The session will end."
@@ -591,7 +502,6 @@ class TicTacToeApp {
         return;
       }
 
-      // parse board (only apply server board when appropriate)
       if (boardRes && boardRes.ok) {
         const txt = await boardRes.text();
         const parsed = parser.parseBoardResponse(txt);
@@ -606,18 +516,13 @@ class TicTacToeApp {
             !checkSaysStarted &&
             !hasTwoPlayers
           ) {
-            if (cfg.DEBUG)
-              console.log(
-                "[pollNow] ignoring server board while waiting for opponent",
-                { raw: txt, parsed }
-              );
+            // ignore server board while waiting for opponent
           } else {
             this.state.board = parsed;
           }
         }
       }
 
-      // Update started/playersPresent from checkInfo
       if (checkInfo) {
         this.state.started = !!checkInfo.started;
         this.state.playersPresent =
@@ -630,22 +535,16 @@ class TicTacToeApp {
             : 0;
       }
 
-      // Look for winner/draw (server board)
       const winner = utils.checkWinner(this.state.board);
       if (winner === "draw" || winner === "X" || winner === "O") {
-        // guard against duplicate handling from concurrent pollNow() runs
         if (this._gameOverHandled) {
-          if (cfg.DEBUG)
-            console.log("[pollNow] winner already handled; skipping duplicate");
           return;
         }
         this._gameOverHandled = true;
-        this._lastWinner = winner;
 
         this.state.gameOver = winner === "draw" ? "draw" : winner;
         this.state.started = false;
         this.stopPolling();
-        if (cfg.DEBUG) console.log("[pollNow] handling winner ->", winner);
         this.updateScores(
           this.state.gameOver === "draw" ? "draw" : this.state.gameOver
         );
@@ -664,21 +563,16 @@ class TicTacToeApp {
         return;
       }
 
-      // normal update
       this.boardUI.update(this.state.board);
       this.updateUIForRole();
       if (this.state.started) modal.hideOverlay();
     } catch (e) {
       if (e && e.name === "AbortError") {
-        if (cfg.DEBUG) console.log("[pollNow] fetch aborted");
         return;
       }
-      console.error("poll error", e);
     } finally {
-      // only clear the controller reference if it's our controller
       if (this._lastPollController === controller)
         this._lastPollController = null;
-      // allow future polls
       this._pollInProgress = false;
     }
   }
@@ -725,7 +619,6 @@ class TicTacToeApp {
       }
       await this.pollNow(true);
     } catch (e) {
-      console.error(e);
       modal.showOverlay("Network error", "Could not send move. Try again.");
     }
   }
@@ -737,7 +630,6 @@ class TicTacToeApp {
       ? `You: <b>${this.state.myTile}</b> (Key: <b>${this.state.gameKey}</b>)`
       : "Not connected";
 
-    // Use explicit playersPresent if available; otherwise derive conservatively
     const playersDisplay =
       typeof this.state.playersPresent === "number"
         ? this.state.playersPresent
@@ -756,7 +648,6 @@ class TicTacToeApp {
     } else {
       const turn = utils.computeTurn(this.state.board);
 
-      // Show "Waiting for opponent..." to either player while < 2 players are present.
       if (
         !this.state.isSpectator &&
         !this.state.started &&
@@ -799,13 +690,6 @@ class TicTacToeApp {
       this.state.scores.draws = (this.state.scores.draws || 0) + 1;
     else if (result === "X" || result === "O")
       this.state.scores[result] = (this.state.scores[result] || 0) + 1;
-    if (cfg.DEBUG)
-      console.log(
-        "[updateScores] result=",
-        result,
-        "newScores=",
-        this.state.scores
-      );
     this.saveScores();
     this.updateUIForRole();
   }
@@ -813,13 +697,6 @@ class TicTacToeApp {
   scheduleAutoRestart(result) {
     if (this.autoRestartTimer || this.isAutoRestarting) return;
     this.isAutoRestarting = true;
-    if (cfg.DEBUG)
-      console.log(
-        "[scheduleAutoRestart] scheduling auto restart in",
-        cfg.FINAL_DISPLAY_MS,
-        "ms, result=",
-        result
-      );
     this.autoRestartTimer = setTimeout(() => {
       this.autoRestartTimer = null;
       this.autoRestartNow(false);
@@ -845,17 +722,12 @@ class TicTacToeApp {
     }
     const waitAfterResetMs = 200;
     try {
-      // X: reset + recreate (keep tile)
       if (!this.state.isSpectator && this.state.myTile === "X") {
-        if (cfg.DEBUG) console.log("[auto-restart] X initiates reset");
         try {
           await api.resetGame(this.state.gameKey);
-        } catch (e) {
-          if (cfg.DEBUG) console.warn("reset failed for X", e);
-        }
+        } catch (e) {}
         await utils.wait(waitAfterResetMs);
 
-        // Try to create the game as X. Retry briefly if server is slow or returns unexpected assignment.
         const createDeadline = Date.now() + 5000;
         while (Date.now() < createDeadline) {
           const created = await api
@@ -863,15 +735,7 @@ class TicTacToeApp {
             .catch(() => ({ ok: false }));
           if (created && created.ok) {
             const assigned = parser.parseAssignedTileFromResponse(created.text);
-            // good if server either doesn't explicitly return an assignment or confirms X
             if (!assigned || assigned === "X") break;
-            // if server unexpectedly assigned O to us, try resetting + recreate again
-            if (cfg.DEBUG)
-              console.warn(
-                "[auto-restart] unexpected assignment while recreating as X:",
-                assigned,
-                "-> retrying reset"
-              );
             await api.resetGame(this.state.gameKey).catch(() => {});
             await utils.wait(250);
             continue;
@@ -879,13 +743,9 @@ class TicTacToeApp {
           await utils.wait(250);
         }
 
-        // indicate the new game has one player (the creator) so poll doesn't treat it as an opponent-leave
         this.state.prevPlayers = 1;
         this.state.playersLastDropTime = null;
       } else if (!this.state.isSpectator && this.state.myTile === "O") {
-        if (cfg.DEBUG) console.log("[auto-restart] O waits then rejoins");
-
-        // Wait until X has re-created the game (poll check endpoint) to avoid racing and being assigned X.
         const joinDeadline = Date.now() + 5000;
         let joinedOk = false;
         while (Date.now() < joinDeadline && !joinedOk) {
@@ -902,9 +762,7 @@ class TicTacToeApp {
                 : info.exists
                 ? 1
                 : 0;
-            // presence of at least one player indicates X has re-created
             if (playersNow >= 1) {
-              // Now attempt to join safely. safeCreate is used by the app to create/join.
               const created = await api
                 .safeCreate(this.state.gameKey, 1)
                 .catch(() => ({ ok: false }));
@@ -912,51 +770,31 @@ class TicTacToeApp {
                 const assigned = parser.parseAssignedTileFromResponse(
                   created.text
                 );
-                // If server explicitly assigned O (or didn't assign anything), treat as success.
                 if (!assigned || assigned === "O") {
                   joinedOk = true;
                   break;
                 }
-                // If created assigned X to us, we lost a race — wait and retry.
-                if (cfg.DEBUG)
-                  console.warn(
-                    "[auto-restart] O got unexpected assignment while rejoining:",
-                    assigned
-                  );
               }
             }
           }
           await utils.wait(150);
         }
 
-        // If we successfully rejoined, indicate two players may be present soon. If not, keep prevPlayers small
-        // so the poll logic won't immediately treat this as an opponent-leave.
         if (joinedOk) {
-          this.state.prevPlayers = 2; // we expect both players soon
+          this.state.prevPlayers = 2;
         } else {
           this.state.prevPlayers = 0;
         }
         this.state.playersLastDropTime = null;
       } else {
-        // spectator or no tile: nothing special to do, just resume polling
-        if (cfg.DEBUG)
-          console.log(
-            "[auto-restart] spectator resumes polling or no tile present"
-          );
         this.state.prevPlayers = 0;
         this.state.playersLastDropTime = null;
       }
     } catch (e) {
-      console.warn("doResetAndMaybeRecreate error", e);
+      // ignore reset/recreate errors
     } finally {
-      // mark auto-restart finished
       this.isAutoRestarting = false;
-
-      // Wait until server clears previous terminal board so we don't double-count the same winning board.
-
-      // safe to handle future game-over events
       this._gameOverHandled = false;
-      this._lastWinner = null;
       this.startPolling();
     }
   }
@@ -967,19 +805,14 @@ class TicTacToeApp {
       return;
     }
 
-    // If we're a spectator, just leave locally — don't reset the server/game.
     if (this.state.isSpectator) {
-      if (cfg.DEBUG) console.log("Spectator exited — not resetting server");
       this.resetLocalState();
       return;
     }
 
-    // For players, reset the game on the server as before
     try {
       await api.resetGame(this.state.gameKey);
-    } catch (e) {
-      if (cfg.DEBUG) console.warn("exit reset failed", e);
-    }
+    } catch (e) {}
     this.resetLocalState();
   }
 
@@ -990,9 +823,7 @@ class TicTacToeApp {
       this.autoRestartTimer = null;
     }
     this.isAutoRestarting = false;
-    // clear guard and abort any controller
     this._gameOverHandled = false;
-    this._lastWinner = null;
     if (this._lastPollController) {
       try {
         this._lastPollController.abort();
