@@ -50,6 +50,8 @@ class TicTacToeApp {
     this.updateUIForRole();
   }
 
+  
+
   _bindUI() {
     generateKeyBtn.addEventListener("click", () => {
       gameKeyInput.value = utils.randomKey();
@@ -120,7 +122,11 @@ class TicTacToeApp {
         "Game key required",
         "Please enter a game key or generate one."
       );
-      return;
+            setTimeout(() => {
+            modal.hideOverlay();
+            this.returnToMenuFromModal();
+            }, 1000);
+            return;
     }
 
     createBtn.disabled = true;
@@ -291,7 +297,8 @@ class TicTacToeApp {
 
           modal.showOverlay(
             "Game not found",
-            "Game not found — press Create game to play."
+            "Game not found — press Create game to play.",
+            this.returnToMenuFromModal()
           );
           this.state.gameKey = null;
           this.updateUIForRole();
@@ -305,7 +312,8 @@ class TicTacToeApp {
           await utils.wait(300);
           modal.showOverlay(
             "Game not found",
-            "Game not found — press Create game to play."
+            "Game not found — press Create game to play.",
+            this.returnToMenuFromModal()
           );
           this.state.gameKey = null;
           this.updateUIForRole();
@@ -443,21 +451,6 @@ class TicTacToeApp {
             : 0;
       }
 
-      if (
-        !this.isAutoRestarting &&
-        typeof playersNow === "number" &&
-        playersNow === 0
-      ) {
-        modal.showOverlay(
-          "Game ended",
-          "The game was closed — exiting session."
-        );
-        setTimeout(() => {
-          modal.hideOverlay();
-          this.resetLocalState();
-        }, 2000);
-        return;
-      }
 
       const prev = this.state.prevPlayers;
       if (prev >= 2 && playersNow < 2) {
@@ -466,12 +459,11 @@ class TicTacToeApp {
         } else {
           if (cfg.EXIT_ON_PLAYER_LEAVE_IMMEDIATE) {
             modal.showOverlay(
-              "Player left",
-              "A player has left the game. Session will close."
+              "Player left"
             );
             setTimeout(() => {
               modal.hideOverlay();
-              this.resetLocalState();
+              this.returnToMenuFromModal();
             }, 2000);
             return;
           } else {
@@ -485,19 +477,17 @@ class TicTacToeApp {
       }
 
       this.state.prevPlayers = playersNow;
-
       if (
         this.state.playersLastDropTime &&
         !this.isAutoRestarting &&
         Date.now() - this.state.playersLastDropTime >= cfg.DROP_CONFIRM_MS
       ) {
         modal.showOverlay(
-          "Opponent left",
-          "The other player left the game. The session will end."
+          "Opponent left"
         );
         setTimeout(() => {
           modal.hideOverlay();
-          this.resetLocalState();
+          this.returnToMenuFromModal();
         }, 900);
         return;
       }
@@ -627,7 +617,7 @@ class TicTacToeApp {
     yourRoleEl.innerHTML = this.state.isSpectator
       ? `Spectator — Key: <b>${this.state.gameKey || "—"}</b>`
       : this.state.myTile
-      ? `You: <b>${this.state.myTile}</b> (Key: <b>${this.state.gameKey}</b>)`
+      ? `Key: <b>${this.state.gameKey}</b>`
       : "Not connected";
 
     const playersDisplay =
@@ -799,14 +789,33 @@ class TicTacToeApp {
     }
   }
 
+  // Toggle views
+  showMenuView() {
+    const appRoot = document.querySelector(".app");
+    if (appRoot) {
+      appRoot.classList.add("menu-view");
+      appRoot.classList.remove("game-view");
+    }
+  }
+
+  // Use this for modal close -> go to menu
+  returnToMenuFromModal = () => {
+    try {
+      this.exitGame();
+    } catch (e) {}
+    
+  };
+
   async exitGame() {
     if (!this.state.gameKey) {
       this.resetLocalState();
+       this.showMenuView();
       return;
     }
 
     if (this.state.isSpectator) {
       this.resetLocalState();
+       this.showMenuView();
       return;
     }
 
@@ -814,6 +823,7 @@ class TicTacToeApp {
       await api.resetGame(this.state.gameKey);
     } catch (e) {}
     this.resetLocalState();
+     this.showMenuView();
   }
 
   resetLocalState() {

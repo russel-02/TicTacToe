@@ -101,7 +101,7 @@ header h1{
   box-sizing: border-box;
   overflow: hidden;
   transition: background .12s ease, transform .06s ease;
-  -webkit-font-smoothing:antialiased;
+  -webkit-font-smoothing:antialiased; 
 }
 
 .cell:active{ 
@@ -249,6 +249,42 @@ button:hover{opacity:0.95}
   background:#0b1220;
   color:white;
   border: 1px white solid;
+}
+
+/* Two-page view toggles */
+.app.menu-view .panel { display: block; }
+.app.menu-view .board-area { display: none; }
+
+/* Hide Status/Scores on the menu */
+.app.menu-view #panelSectionStatus,
+.app.menu-view #panelSectionScores { display: none; }
+
+.app.game-view .panel { display: none; }
+.app.game-view .board-area { display: flex; }
+
+/* Game HUD above the board */
+.game-hud{
+  width: min(420px, 90vw);
+  margin: 0 auto 12px;
+}
+
+/* Center the menu panel on the page */
+.app.menu-view .main{
+  display: grid;           /* override the default flex */
+  place-items: center;     /* center horizontally + vertically */
+  min-height: 70vh;        /* gives enough height to center */
+  gap: 0;
+}
+
+/* Hide the board on the menu view (if not already) */
+.app.menu-view .board-area{ 
+  display: none; 
+}
+
+/* Make the panel a bit wider and remove the height cap on the menu */
+.app.menu-view .panel{
+  width: min(380px, 92vw);
+  max-height: none;
 }
 
 /* responsive */

@@ -4,18 +4,22 @@ export class TicTacToeComponent {
     this.initializeElements();
     this.setAttributes();
     this.appendElements();
+
+    // default view = menu
+    this.showMenu();
+
+    // optional: wire default navigation
+    this.bindDefaultViewSwitching();
   }
 
   initializeElements() {
-    // top-level app wrapper
+    // existing...
     this.app = document.createElement('div');
-
-    // header
     this.header = document.createElement('header');
     this.title = document.createElement('h1');
-
-    // main + aside (panel)
     this.main = document.createElement('main');
+
+    // panel (menu)
     this.aside = document.createElement('aside');
 
     // panel-section 1
@@ -29,13 +33,12 @@ export class TicTacToeComponent {
     this.createBtn = document.createElement('button');
     this.joinBtn = document.createElement('button');
 
-    // status section
+    // status/scores
     this.panelSectionStatus = document.createElement('div');
     this.yourRole = document.createElement('div');
     this.playersInfo = document.createElement('div');
     this.turnInfo = document.createElement('div');
 
-    // scores section
     this.panelSectionScores = document.createElement('div');
     this.scores = document.createElement('div');
     this.rowExit = document.createElement('div');
@@ -46,6 +49,10 @@ export class TicTacToeComponent {
 
     // board area
     this.boardArea = document.createElement('section');
+
+    // ADD: small HUD above the board for status/scores on the game page
+    this.gameHud = document.createElement('div');
+
     this.board = document.createElement('div');
     this.footerNote = document.createElement('div');
 
@@ -89,6 +96,7 @@ export class TicTacToeComponent {
 
     // status section
     this.panelSectionStatus.className = 'panel-section status-section';
+    this.panelSectionStatus.id = 'panelSectionStatus'; // NEW
     this.yourRole.id = 'yourRole';
     this.yourRole.className = 'status-line';
     this.yourRole.textContent = 'Not connected';
@@ -99,6 +107,7 @@ export class TicTacToeComponent {
 
     // scores
     this.panelSectionScores.className = 'panel-section';
+    this.panelSectionScores.id = 'panelSectionScores'; // NEW
     this.scores.id = 'scores';
     this.scores.className = 'scores';
     this.scores.textContent = 'Scores: —';
@@ -113,6 +122,10 @@ export class TicTacToeComponent {
 
     // board area
     this.boardArea.className = 'board-area';
+
+    // NEW: HUD styling class
+    this.gameHud.className = 'game-hud';
+
     this.board.id = 'board';
     this.board.className = 'board';
     this.board.setAttribute('aria-label', 'tic tac toe board');
@@ -163,6 +176,8 @@ export class TicTacToeComponent {
     this.aside.appendChild(this.panelFooter);
 
     // board area
+    // NEW: add HUD above the board
+    this.boardArea.appendChild(this.gameHud);
     this.boardArea.appendChild(this.board);
     this.boardArea.appendChild(this.footerNote);
 
@@ -181,7 +196,46 @@ export class TicTacToeComponent {
     this.overlay.appendChild(this.modal);
   }
 
-  // options.replace = true will clear the target before appending
+  // NEW: move status/scores to the game HUD (on game page)
+  moveStatusToHud() {
+    if (this.panelSectionStatus.parentNode !== this.gameHud) {
+      this.gameHud.appendChild(this.panelSectionStatus);
+    }
+    if (this.panelSectionScores.parentNode !== this.gameHud) {
+      this.gameHud.appendChild(this.panelSectionScores);
+    }
+  }
+
+  // NEW: move status/scores back into the panel (for menu view)
+  moveStatusToPanel() {
+    if (this.panelSectionStatus.parentNode !== this.aside) {
+      this.aside.insertBefore(this.panelSectionStatus, this.panelFooter);
+    }
+    if (this.panelSectionScores.parentNode !== this.aside) {
+      this.aside.insertBefore(this.panelSectionScores, this.panelFooter);
+    }
+  }
+
+  // NEW: page switches
+  showMenu() {
+    this.app.classList.remove('game-view');
+    this.app.classList.add('menu-view');
+    this.moveStatusToPanel();
+  }
+
+  showGame() {
+    this.app.classList.remove('menu-view');
+    this.app.classList.add('game-view');
+    this.moveStatusToHud();
+  }
+
+  // Optional: wire buttons for demo navigation
+  bindDefaultViewSwitching() {
+    this.createBtn.addEventListener('click', () => this.showGame());
+    this.joinBtn.addEventListener('click', () => this.showGame());
+  }
+
+  // unchanged
   render(target = document.body, options = { replace: false }) {
     let parent = null;
     if (typeof target === 'string') {
@@ -205,7 +259,6 @@ export class TicTacToeComponent {
       parent.innerHTML = '';
     }
 
-    // append app and overlay (overlay is a sibling so it can be styled as a top-layer)
     parent.appendChild(this.app);
     parent.appendChild(this.overlay);
   }
