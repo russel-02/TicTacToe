@@ -7,11 +7,13 @@ import * as utils from "./utils.js";
 import { BoardUI } from "./board.js";
 
 const gameKeyInput = document.getElementById("gameKey");
-const generateKeyBtn = document.getElementById("generateKey");
+const playerNameInput = document.getElementById("playerName");
+
 const copyKeyBtn = document.getElementById("copyKey");
 const createBtn = document.getElementById("createBtn");
 const joinBtn = document.getElementById("joinBtn");
 const exitBtn = document.getElementById("exitBtn");
+const historyBtn = document.getElementById("historyBtn");
 const yourRoleEl = document.getElementById("yourRole");
 const turnInfoEl = document.getElementById("turnInfo");
 const playersInfoEl = document.getElementById("playersInfo");
@@ -53,18 +55,14 @@ class TicTacToeApp {
   
 
   _bindUI() {
-    generateKeyBtn.addEventListener("click", () => {
-      gameKeyInput.value = utils.randomKey();
-    });
     copyKeyBtn.addEventListener("click", async () => {
-      const val = (gameKeyInput.value || "").trim();
-      if (!val) {
-        modal.showOverlay("Copy key", "No game key to copy.");
+      const val = (this.state?.gameKey || gameKeyInput?.value || "").trim();
+      if (val) {
+        modal.showOverlay("Game Key copied.");
         return;
       }
       try {
         await navigator.clipboard.writeText(val);
-        modal.showOverlay("Copied", "Game key copied to clipboard.");
       } catch (e) {
         modal.showOverlay("Copy failed", "Could not copy to clipboard.");
       }
@@ -116,22 +114,44 @@ class TicTacToeApp {
   }
 
   async startSession(isCreate) {
-    const key = (gameKeyInput.value || "").trim();
+  let key = (gameKeyInput.value || "").trim();
+
+  if (isCreate) {
+    // Always generate a fresh key when creating
+    key = utils.randomKey();
+    gameKeyInput.value = key;
+    this.state.gameKey = key;
+
+    // Try to copy to clipboard
+    try {
+      await navigator.clipboard.writeText(key);
+      // Tiny toast so users know it was copied (and auto-close it)
+      modal.showOverlay("Key ready", "Game key copied to clipboard.");
+      setTimeout(() => modal.hideOverlay(), 2000);
+    } catch (e) {
+      // Fallback: show the key if copy is blocked
+      modal.showOverlay(
+        "Key ready",
+        `Game key: <b>${key}</b><br>Copy failed — please copy it manually.`
+      );
+    }
+    } else {
+    // Join flow needs a key
     if (!key) {
       modal.showOverlay(
         "Game key required",
-        "Please enter a game key or generate one."
+        "Please paste the key shared by your friend."
       );
-            setTimeout(() => {
-            modal.hideOverlay();
-            this.returnToMenuFromModal();
-            }, 1000);
-            return;
+      setTimeout(() => {
+        modal.hideOverlay();
+        this.returnToMenuFromModal();
+      }, 1000);
+      return;
+      }
     }
 
     createBtn.disabled = true;
     joinBtn.disabled = true;
-    generateKeyBtn.disabled = true;
     this.state.gameKey = key;
     this.state.isSpectator = false;
     this.state.gameOver = null;
@@ -358,7 +378,7 @@ class TicTacToeApp {
     } finally {
       createBtn.disabled = false;
       joinBtn.disabled = false;
-      generateKeyBtn.disabled = false;
+      
     }
   }
 
@@ -555,7 +575,7 @@ class TicTacToeApp {
 
       this.boardUI.update(this.state.board);
       this.updateUIForRole();
-      if (this.state.started) modal.hideOverlay();
+      // if (this.state.started) modal.hideOverlay();
     } catch (e) {
       if (e && e.name === "AbortError") {
         return;
@@ -613,11 +633,12 @@ class TicTacToeApp {
     }
   }
 
-  updateUIForRole() {
-    yourRoleEl.innerHTML = this.state.isSpectator
+    updateUIForRole() {
+      yourRoleEl.innerHTML = this.state.isSpectator
       ? `Spectator — Key: <b>${this.state.gameKey || "—"}</b>`
       : this.state.myTile
-      ? `Key: <b>${this.state.gameKey}</b>`
+      ? `Key: <b>${this.state.gameKey}</b> <br> 
+         Role: <b>${this.state.myTile}</b>`
       : "Not connected";
 
     const playersDisplay =
@@ -653,7 +674,6 @@ class TicTacToeApp {
 
     const connected = !!this.state.gameKey;
     createBtn.disabled = connected;
-    generateKeyBtn.disabled = connected;
 
     this.loadScores();
     scoresEl.innerHTML = `Scores — X: ${this.state.scores.X} &nbsp; O: ${this.state.scores.O} &nbsp; Draws: ${this.state.scores.draws}`;
@@ -859,7 +879,6 @@ class TicTacToeApp {
     this.boardUI.update(this.state.board);
     this.updateUIForRole();
     createBtn.disabled = false;
-    generateKeyBtn.disabled = false;
   }
 }
 
