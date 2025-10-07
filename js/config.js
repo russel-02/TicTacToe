@@ -15,3 +15,10 @@ export const ENDPOINTS = {
   check:  `${BASE_SERVER}/check`,
   board:  `${BASE_SERVER}/board`
 };
+
+export const WS_BASE = 'http://localhost:8080/TicTacToeWebService/v1';
+export const WS_ENDPOINTS = {
+  save:      `${WS_BASE}/save`,
+  listgames: `${WS_BASE}/listgames`,
+  getgame:   `${WS_BASE}/getgame`
+};

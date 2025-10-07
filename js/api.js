@@ -1,6 +1,45 @@
-import { ENDPOINTS, CREATE_RETRY_DELAY, MAX_CREATE_RETRIES, DEBUG } from './config.js';
+// add WS_ENDPOINTS to your import
+import { ENDPOINTS, CREATE_RETRY_DELAY, MAX_CREATE_RETRIES, DEBUG, WS_ENDPOINTS } from './config.js';
 import { wait } from './utils.js';
 
+// keep your existing fetchGet...
+
+async function fetchPostJson(url, bodyObj) {
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(bodyObj),
+    });
+    const txt = await res.text();
+    return { ok: res.ok, res, text: txt, status: res.status };
+  } catch (e) {
+    if (DEBUG) console.warn('[fetchPostJson] network error', e);
+    return { ok:false, res:null, text:'', error:e };
+  }
+}
+
+// ---- WebService helpers ----
+// Save a move
+export async function wsSaveMove(gameid, playerid, symbol, location, datesave = null) {
+  const payload = { gameid, playerid, symbol, location };
+  if (datesave) payload.datesave = datesave; // optional
+  return await fetchPostJson(WS_ENDPOINTS.save, payload);
+}
+
+// List games by playerId (free-text)
+export async function wsListGames(playerid) {
+  const url = `${WS_ENDPOINTS.listgames}/${encodeURIComponent(playerid)}`;
+  return await fetchGet(url);
+}
+
+// Get game details by gameId
+export async function wsGetGame(gameid) {
+  const url = `${WS_ENDPOINTS.getgame}/${encodeURIComponent(gameid)}`;
+  return await fetchGet(url);
+}
+
+// keep the rest of your existing api.js (createGame, moveGame, etc.)...
 async function fetchGet(url) {
   try {
     const res = await fetch(url, { method:'GET' });

@@ -35,6 +35,7 @@ class TicTacToeApp {
       playersPresent: 0,
       prevPlayers: 0,
       playersLastDropTime: null,
+      playerId: null,
     };
     this.autoRestartTimer = null;
     this.isAutoRestarting = false;
@@ -51,8 +52,6 @@ class TicTacToeApp {
     this._bindUI();
     this.updateUIForRole();
   }
-
-  
 
   _bindUI() {
     copyKeyBtn.addEventListener("click", async () => {
@@ -114,40 +113,54 @@ class TicTacToeApp {
   }
 
   async startSession(isCreate) {
-  let key = (gameKeyInput.value || "").trim();
+    let key = (gameKeyInput.value || "").trim();
+    const enteredName = (playerNameInput.value || "").trim();
 
-  if (isCreate) {
-    // Always generate a fresh key when creating
-    key = utils.randomKey();
-    gameKeyInput.value = key;
-    this.state.gameKey = key;
-
-    // Try to copy to clipboard
-    try {
-      await navigator.clipboard.writeText(key);
-      // Tiny toast so users know it was copied (and auto-close it)
-      modal.showOverlay("Key ready", "Game key copied to clipboard.");
-      setTimeout(() => modal.hideOverlay(), 2000);
-    } catch (e) {
-      // Fallback: show the key if copy is blocked
-      modal.showOverlay(
-        "Key ready",
-        `Game key: <b>${key}</b><br>Copy failed — please copy it manually.`
-      );
-    }
-    } else {
-    // Join flow needs a key
-    if (!key) {
-      modal.showOverlay(
-        "Game key required",
-        "Please paste the key shared by your friend."
-      );
-      setTimeout(() => {
-        modal.hideOverlay();
-        this.returnToMenuFromModal();
-      }, 1000);
-      return;
+    if (isCreate) {
+      if (!enteredName) {
+        modal.showOverlay(
+          "Player name required",
+          "Player input field should not be empty."
+        );
+        setTimeout(() => {
+          modal.hideOverlay();
+          this.returnToMenuFromModal();
+        }, 1200);
+        return;
       }
+      this.state.playerId = enteredName; // record it as player id
+      // Always generate a fresh key when creating
+      key = utils.randomKey();
+      gameKeyInput.value = key;
+      this.state.gameKey = key;
+
+      // Try to copy to clipboard
+      try {
+        await navigator.clipboard.writeText(key);
+        // Tiny toast so users know it was copied (and auto-close it)
+        modal.showOverlay("Key ready", "Game key copied to clipboard.");
+        setTimeout(() => modal.hideOverlay(), 2000);
+      } catch (e) {
+        // Fallback: show the key if copy is blocked
+        modal.showOverlay(
+          "Key ready",
+          `Game key: <b>${key}</b><br>Copy failed — please copy it manually.`
+        );
+      }
+    } else {
+      // Join flow needs a key
+      if (!key) {
+        modal.showOverlay(
+          "Game key required",
+          "Please paste the key shared by your friend."
+        );
+        setTimeout(() => {
+          modal.hideOverlay();
+          this.returnToMenuFromModal();
+        }, 1000);
+        return;
+      }
+      if (enteredName) this.state.playerId = enteredName;
     }
 
     createBtn.disabled = true;
@@ -378,7 +391,6 @@ class TicTacToeApp {
     } finally {
       createBtn.disabled = false;
       joinBtn.disabled = false;
-      
     }
   }
 
@@ -471,16 +483,13 @@ class TicTacToeApp {
             : 0;
       }
 
-
       const prev = this.state.prevPlayers;
       if (prev >= 2 && playersNow < 2) {
         if (this.isAutoRestarting) {
           // ignore while auto-restarting
         } else {
           if (cfg.EXIT_ON_PLAYER_LEAVE_IMMEDIATE) {
-            modal.showOverlay(
-              "Player left"
-            );
+            modal.showOverlay("Player left");
             setTimeout(() => {
               modal.hideOverlay();
               this.returnToMenuFromModal();
@@ -502,9 +511,7 @@ class TicTacToeApp {
         !this.isAutoRestarting &&
         Date.now() - this.state.playersLastDropTime >= cfg.DROP_CONFIRM_MS
       ) {
-        modal.showOverlay(
-          "Opponent left"
-        );
+        modal.showOverlay("Opponent left");
         setTimeout(() => {
           modal.hideOverlay();
           this.returnToMenuFromModal();
@@ -627,14 +634,30 @@ class TicTacToeApp {
         );
         return;
       }
+
+      // Save this move to your WebService (non-blocking)
+      if (this.state.playerId) {
+        const location = y * 3 + x; // 0..8
+        api
+          .wsSaveMove(
+            this.state.gameKey, // gameid = game key (text)
+            this.state.playerId, // player id from input (text)
+            this.state.myTile, // "X" or "O"
+            String(location) // "0".."8"
+          )
+          .catch(() => {
+            if (cfg.DEBUG) console.warn("[wsSaveMove] failed to save move");
+          });
+      }
+
       await this.pollNow(true);
     } catch (e) {
       modal.showOverlay("Network error", "Could not send move. Try again.");
     }
   }
 
-    updateUIForRole() {
-      yourRoleEl.innerHTML = this.state.isSpectator
+  updateUIForRole() {
+    yourRoleEl.innerHTML = this.state.isSpectator
       ? `Spectator — Key: <b>${this.state.gameKey || "—"}</b>`
       : this.state.myTile
       ? `Key: <b>${this.state.gameKey}</b> <br> 
@@ -823,19 +846,18 @@ class TicTacToeApp {
     try {
       this.exitGame();
     } catch (e) {}
-    
   };
 
   async exitGame() {
     if (!this.state.gameKey) {
       this.resetLocalState();
-       this.showMenuView();
+      this.showMenuView();
       return;
     }
 
     if (this.state.isSpectator) {
       this.resetLocalState();
-       this.showMenuView();
+      this.showMenuView();
       return;
     }
 
@@ -843,7 +865,7 @@ class TicTacToeApp {
       await api.resetGame(this.state.gameKey);
     } catch (e) {}
     this.resetLocalState();
-     this.showMenuView();
+    this.showMenuView();
   }
 
   resetLocalState() {
@@ -874,6 +896,7 @@ class TicTacToeApp {
       playersPresent: 0,
       prevPlayers: 0,
       playersLastDropTime: null,
+      playerId: null,
     };
     this.boardUI.buildBoardDOM();
     this.boardUI.update(this.state.board);

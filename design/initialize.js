@@ -90,7 +90,7 @@ export class TicTacToeComponent {
     this.labelField.textContent = "Game Key";
     this.inputGameKey.id = "gameKey";
     this.inputGameKey.setAttribute("placeholder", "Enter key to join");
-    this.inputGameKey.setAttribute("maxlength", "5");
+    this.inputGameKey.setAttribute("maxlength", "6");
 
     this.row1.className = "row";
     this.copyKeyBtn.id = "copyKey";
@@ -168,18 +168,18 @@ export class TicTacToeComponent {
     this.labelField.appendChild(this.inputGameKey);
 
     // Buttons
-    
+
     this.row2.appendChild(this.joinBtn);
     this.row2.appendChild(this.historyBtn);
 
     // Order: Player Name -> Game Key -> Create/Join/History
-   
+
     this.panelSection1.appendChild(this.playerField); // Player Name (NEW, above Create)
     this.panelSection1.appendChild(this.createBtn);
     this.panelSection1.appendChild(this.labelField); // Game Key
     this.panelSection1.appendChild(this.row1); // Create
     this.panelSection1.appendChild(this.row2); // Join + History
-    
+
     // status section
     this.panelSectionStatus.appendChild(this.yourRole); // permanently in the HUD
     this.panelSectionStatus.appendChild(this.playersInfo);
@@ -200,7 +200,6 @@ export class TicTacToeComponent {
     // board area
     // NEW: add HUD above the board
     this.boardArea.appendChild(this.gameHud);
-
     this.boardArea.appendChild(this.board);
     this.boardArea.appendChild(this.footerNote);
 
