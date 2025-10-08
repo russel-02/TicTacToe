@@ -6,9 +6,10 @@ import * as storage from "./storage.js";
 import * as utils from "./utils.js";
 import { BoardUI } from "./board.js";
 
+const REPLAY_STEP_MS = 2000; // 1 move every 2 seconds
+const REPLAY_FINAL_PAUSE_MS = 1200; // pause after last move before ending
 const gameKeyInput = document.getElementById("gameKey");
 const playerNameInput = document.getElementById("playerName");
-
 const copyKeyBtn = document.getElementById("copyKey");
 const createBtn = document.getElementById("createBtn");
 const joinBtn = document.getElementById("joinBtn");
@@ -19,6 +20,17 @@ const turnInfoEl = document.getElementById("turnInfo");
 const playersInfoEl = document.getElementById("playersInfo");
 const boardEl = document.getElementById("board");
 const scoresEl = document.getElementById("scores");
+const historyBackBtn = document.getElementById("historyBackBtn");
+const historyTbody = document.getElementById("historyTbody");
+const historyAreaEl = document.getElementById("historyArea");
+const movesTbody = document.getElementById("movesTbody");
+const movesTable = document.getElementById("movesTable");
+const movesWrap = document.getElementById("movesScrollWrap");
+// History replay elements
+const replayAreaEl = document.getElementById("replayArea");
+const replayBoardEl = document.getElementById("replayBoard");
+const playReplayBtn = document.getElementById("playReplayBtn");
+const replayBackBtn = document.getElementById("replayBackBtn");
 
 class TicTacToeApp {
   constructor() {
@@ -37,6 +49,8 @@ class TicTacToeApp {
       playersLastDropTime: null,
       playerId: null,
     };
+    this.history = { selectedGameId: null, selectedMoves: [] };
+    this._replay = { timer: null, idx: 0, playing: false };
     this.autoRestartTimer = null;
     this.isAutoRestarting = false;
 
@@ -48,6 +62,7 @@ class TicTacToeApp {
     this._pollInProgress = false;
 
     this.boardUI = new BoardUI(boardEl, this.onCellClick.bind(this));
+    this.replayUI = new BoardUI(replayBoardEl, () => {}); // no-op click handler
 
     this._bindUI();
     this.updateUIForRole();
@@ -66,6 +81,14 @@ class TicTacToeApp {
         modal.showOverlay("Copy failed", "Could not copy to clipboard.");
       }
     });
+
+    historyBtn.addEventListener("click", () => this.openHistory());
+    historyBackBtn.addEventListener("click", () => {
+      this.showMenuView();
+    });
+
+    playReplayBtn.addEventListener("click", () => this.startReplay());
+    replayBackBtn.addEventListener("click", () => this.stopReplay(false, true));
     createBtn.addEventListener("click", () => this.startSession(true));
     joinBtn.addEventListener("click", () => this.startSession(false));
     exitBtn.addEventListener("click", () => this.exitGame());
@@ -660,8 +683,7 @@ class TicTacToeApp {
     yourRoleEl.innerHTML = this.state.isSpectator
       ? `Spectator — Key: <b>${this.state.gameKey || "—"}</b>`
       : this.state.myTile
-      ? `Key: <b>${this.state.gameKey}</b> <br> 
-         Role: <b>${this.state.myTile}</b>`
+      ? `Key: <b>${this.state.gameKey}</b> Role: <b>${this.state.myTile}</b>`
       : "Not connected";
 
     const playersDisplay =
@@ -832,12 +854,267 @@ class TicTacToeApp {
     }
   }
 
+  async loadGameDetails(gameId) {
+    if (!gameId) return;
+
+    // Fetch details
+    let res = null;
+    try {
+      res = await api.wsGetGame(gameId);
+    } catch (e) {
+      modal.showOverlay("Network error", "Could not load game details.");
+      setTimeout(() => modal.hideOverlay(), 1200);
+      return;
+    }
+
+    if (!res || !res.ok) {
+      // 402: not found
+      if (res && res.status === 402) {
+        modal.showOverlay("No records", "No moves found for this game.");
+        setTimeout(() => modal.hideOverlay(), 1000);
+        return;
+      }
+      modal.showOverlay("Error", res?.text || "Failed to load game details.");
+      setTimeout(() => modal.hideOverlay(), 1200);
+      return;
+    }
+
+    // Parse JSON
+    let data = null;
+    try {
+      data = JSON.parse(res.text || "{}");
+    } catch (e) {
+      modal.showOverlay("Error", "Invalid response for game details.");
+      setTimeout(() => modal.hideOverlay(), 1200);
+      return;
+    }
+
+    const moves = Array.isArray(data?.list) ? data.list.slice() : [];
+    // Sort by date ascending
+    moves.sort((a, b) => {
+      const da = a && a.datesaved ? new Date(a.datesaved).getTime() : 0;
+      const db = b && b.datesaved ? new Date(b.datesaved).getTime() : 0;
+      return da - db;
+    });
+
+    // Save for replay and show the replay area (board stays hidden until play)
+    this.history.selectedGameId = gameId;
+    this.history.selectedMoves = moves;
+    if (replayAreaEl) {
+      replayAreaEl.classList.add("active"); // show area so button is visible
+      replayAreaEl.classList.remove("playing"); // ensure board is hidden until play
+    }
+
+    if (historyAreaEl) historyAreaEl.classList.remove("replay-playing");
+
+    // Stop any running replay
+    if (this._replay && this._replay.timer) {
+      this.stopReplay(false, false); // stop but keep area visible
+    }
+
+    this.renderMovesTable(gameId, moves);
+  }
+
+  renderMovesTable(gameId, moves) {
+    if (!movesTbody) return;
+    movesTbody.innerHTML = "";
+
+    const titleEl = document.querySelector(".history-area h3");
+    if (titleEl) titleEl.textContent = `Moves — ${gameId}`;
+
+    if (!Array.isArray(moves) || moves.length === 0) {
+      const tr = document.createElement("tr");
+      const td = document.createElement("td");
+      td.colSpan = 5;
+      td.textContent = "No moves found.";
+      tr.appendChild(td);
+      movesTbody.appendChild(tr);
+
+      // Reset scroll state
+      if (movesWrap) {
+        movesWrap.classList.remove("scroll");
+        movesWrap.style.maxHeight = "";
+      }
+      return;
+    }
+
+    moves.forEach((m, i) => {
+      const tr = document.createElement("tr");
+
+      const tdIdx = document.createElement("td");
+      tdIdx.textContent = String(i + 1);
+
+      const tdTime = document.createElement("td");
+      tdTime.textContent = utils.formatIsoToLocalCompact(m?.datesaved);
+
+      const tdPlayer = document.createElement("td");
+      tdPlayer.textContent = (m?.playerid || "").trim();
+
+      const tdSym = document.createElement("td");
+      tdSym.textContent = (m?.symbol || "").trim();
+
+      // Location (just the index 0..8)
+      const tdLoc = document.createElement("td");
+      const loc = Number(m?.location);
+      tdLoc.textContent = Number.isFinite(loc)
+        ? String(loc)
+        : String(m?.location ?? "");
+
+      tr.appendChild(tdIdx);
+      tr.appendChild(tdTime);
+      tr.appendChild(tdPlayer);
+      tr.appendChild(tdSym);
+      tr.appendChild(tdLoc);
+      movesTbody.appendChild(tr);
+    });
+
+    // NEW: If more than 5 moves, enable scroll with dynamic max height
+    if (movesWrap) {
+      const rows = movesTbody.querySelectorAll("tr");
+      if (rows.length > 5) {
+        // Measure row and header heights to fit 5 rows visible
+        const firstRowH = rows[0]?.offsetHeight || 40;
+        const headH =
+          document.querySelector("#movesTable thead")?.offsetHeight || 34;
+        const maxH = headH + firstRowH * 5;
+        movesWrap.style.maxHeight = `${maxH}px`;
+        movesWrap.classList.add("scroll");
+      } else {
+        movesWrap.style.maxHeight = "";
+        movesWrap.classList.remove("scroll");
+      }
+    }
+  }
+
+  startReplay() {
+    if (
+      !this.history.selectedGameId ||
+      !Array.isArray(this.history.selectedMoves) ||
+      this.history.selectedMoves.length === 0
+    ) {
+      modal.showOverlay("No moves", "Select a game in History to replay.");
+      setTimeout(() => modal.hideOverlay(), 1200);
+      return;
+    }
+
+    // Stop any existing replay
+    this.stopReplay(false);
+
+    // Prepare state
+    this._replay.idx = 0;
+    this._replay.playing = true;
+    this._replay.board = utils.emptyBoard();
+    if (this._replay.finalTimer) {
+      clearTimeout(this._replay.finalTimer);
+      this._replay.finalTimer = null;
+    }
+
+    // Show replay area and reset board view
+    if (replayAreaEl) replayAreaEl.classList.add("active", "playing");
+    this.replayUI.update(this._replay.board);
+
+    if (historyAreaEl) historyAreaEl.classList.add("replay-playing");
+
+    // Disable play button during playback
+    if (playReplayBtn) playReplayBtn.disabled = true;
+
+    // Do first step immediately, then every REPLAY_STEP_MS
+    this._replayStep();
+    this._replay.timer = setInterval(() => this._replayStep(), REPLAY_STEP_MS);
+  }
+
+  _replayStep() {
+    if (!this._replay.playing) return;
+
+    const moves = this.history.selectedMoves || [];
+    // If interval ticks after we've already consumed all moves, just finalize with pause
+    if (this._replay.idx >= moves.length) {
+      if (this._replay.timer) {
+        clearInterval(this._replay.timer);
+        this._replay.timer = null;
+      }
+      if (!this._replay.finalTimer) {
+        this._replay.finalTimer = setTimeout(() => {
+          this._replay.finalTimer = null;
+          this.stopReplay(true, true); // finished + hide area (keep true if you want it to go back)
+        }, REPLAY_FINAL_PAUSE_MS);
+      }
+      return;
+    }
+
+    // Apply next move
+    const m = moves[this._replay.idx++];
+    const sym = String(m?.symbol || "").toUpperCase() === "O" ? "O" : "X";
+    const loc = Number(m?.location);
+    if (Number.isFinite(loc)) {
+      const r = Math.floor(loc / 3);
+      const c = loc % 3;
+      if (!this._replay.board[r][c]) {
+        this._replay.board[r][c] = sym;
+        this.replayUI.update(this._replay.board);
+      }
+    }
+
+    // If winner/draw or last move placed -> pause, then stop
+    const result = utils.checkWinner(this._replay.board);
+    if (result || this._replay.idx >= moves.length) {
+      if (this._replay.timer) {
+        clearInterval(this._replay.timer);
+        this._replay.timer = null;
+      }
+      if (!this._replay.finalTimer) {
+        this._replay.finalTimer = setTimeout(() => {
+          this._replay.finalTimer = null;
+          this.stopReplay(true, true); // finished + hide area
+        }, REPLAY_FINAL_PAUSE_MS);
+      }
+    }
+  }
+
+  stopReplay(finished = false, hide = false) {
+    if (this._replay.timer) {
+      clearInterval(this._replay.timer);
+      this._replay.timer = null;
+    }
+    if (this._replay.finalTimer) {
+      clearTimeout(this._replay.finalTimer);
+      this._replay.finalTimer = null;
+    }
+    this._replay.playing = false;
+
+    if (playReplayBtn) playReplayBtn.disabled = false;
+
+    if (finished) {
+      modal.showOverlay("Replay finished");
+      setTimeout(() => modal.hideOverlay(), 900);
+    }
+
+    if (historyAreaEl) historyAreaEl.classList.remove("replay-playing");
+    if (replayAreaEl) {
+      if (hide) {
+        replayAreaEl.classList.remove("active", "playing"); // hide area entirely
+      } else {
+        replayAreaEl.classList.remove("playing"); // keep button visible
+      }
+    }
+  }
+
+  // helper to format ISO string to readable local time
+
   // Toggle views
   showMenuView() {
     const appRoot = document.querySelector(".app");
     if (appRoot) {
       appRoot.classList.add("menu-view");
-      appRoot.classList.remove("game-view");
+      appRoot.classList.remove("game-view", "history-view");
+    }
+  }
+
+  showHistoryView() {
+    const appRoot = document.querySelector(".app");
+    if (appRoot) {
+      appRoot.classList.remove("menu-view", "game-view");
+      appRoot.classList.add("history-view");
     }
   }
 
@@ -847,6 +1124,109 @@ class TicTacToeApp {
       this.exitGame();
     } catch (e) {}
   };
+
+  async openHistory() {
+    const name = (playerNameInput.value || "").trim();
+    if (!name) {
+      modal.showOverlay(
+        "Player name required",
+        "Please enter your name to view history."
+      );
+      setTimeout(() => modal.hideOverlay(), 1200);
+      return;
+    }
+
+    // Optional: remember this as playerId
+    this.state.playerId = name;
+
+    // Fetch history via your WebService
+    let res = null;
+    try {
+      res = await api.wsListGames(name);
+    } catch (e) {
+      modal.showOverlay("Network error", "Could not contact history service.");
+      setTimeout(() => modal.hideOverlay(), 1200);
+      return;
+    }
+
+    // No games (402) -> show modal and keep user on menu
+    if (!res || !res.ok) {
+      // 402: Record not found
+      if (res && res.status === 402) {
+        modal.showOverlay("No history", `No existing games for "${name}".`);
+        setTimeout(() => {
+          modal.hideOverlay();
+          this.showMenuView();
+        }, 1200);
+        return;
+      }
+
+      // Other errors
+      modal.showOverlay("Error", res?.text || "Failed to load history.");
+      setTimeout(() => {
+        modal.hideOverlay();
+        this.showMenuView();
+      }, 1500);
+      return;
+    }
+
+    // Parse JSON
+    let data = null;
+    try {
+      data = JSON.parse(res.text || "{}");
+    } catch (e) {
+      modal.showOverlay("Error", "Invalid history response.");
+      setTimeout(() => {
+        modal.hideOverlay();
+        this.showMenuView();
+      }, 1200);
+      return;
+    }
+
+    const list = Array.isArray(data?.list) ? data.list : [];
+    if (list.length === 0) {
+      modal.showOverlay("No history", `No existing games for "${name}".`);
+      setTimeout(() => {
+        modal.hideOverlay();
+        this.showMenuView();
+      }, 1200);
+      return;
+    }
+
+    // Fill table and show screen
+    this.renderHistoryTable(list);
+    this.showHistoryView();
+  }
+
+  renderHistoryTable(list) {
+    if (!historyTbody) return;
+    historyTbody.innerHTML = "";
+
+    list.forEach((item, idx) => {
+      const id = item && item.id ? String(item.id).trim() : "";
+      const tr = document.createElement("tr");
+
+      const tdIdx = document.createElement("td");
+      tdIdx.textContent = String(idx + 1);
+
+      const tdId = document.createElement("td");
+      tdId.textContent = id;
+
+      tr.appendChild(tdIdx);
+      tr.appendChild(tdId);
+
+      tr.style.cursor = "pointer";
+      tr.title = "Click to view moves";
+      tr.addEventListener("click", () => this.loadGameDetails(id)); // NEW
+
+      historyTbody.appendChild(tr);
+    });
+
+    // Clear previous moves when listing games
+    if (movesTbody) movesTbody.innerHTML = "";
+    const movesTitleEl = document.querySelector(".history-area h3");
+    if (movesTitleEl) movesTitleEl.textContent = "Moves";
+  }
 
   async exitGame() {
     if (!this.state.gameKey) {

@@ -54,9 +54,32 @@ export class TicTacToeComponent {
 
     // ADD: small HUD above the board for status/scores on the game page
     this.gameHud = document.createElement("div");
-
     this.board = document.createElement("div");
     this.footerNote = document.createElement("div");
+
+    // history screen
+    this.historyArea = document.createElement("section");
+    this.historyTitle = document.createElement("h2");
+    this.historyDesc = document.createElement("div");
+    this.historyTable = document.createElement("table");
+    this.historyThead = document.createElement("thead");
+    this.historyTbody = document.createElement("tbody");
+    this.historyBack = document.createElement("button");
+
+    // REPLAY (under history)
+    this.replayArea = document.createElement("section");
+    this.replayTitle = document.createElement("h3");
+    this.playReplayBtn = document.createElement("button");
+    this.replayBackBtn = document.createElement("button");
+    this.replayBoard = document.createElement("div");
+
+    // moves section
+    this.movesTitle = document.createElement("h3");
+    this.movesDesc = document.createElement("div");
+    this.movesTable = document.createElement("table");
+    this.movesThead = document.createElement("thead");
+    this.movesTbody = document.createElement("tbody");
+    this.movesWrap = document.createElement("div");
 
     // overlay / modal
     this.overlay = document.createElement("div");
@@ -145,6 +168,57 @@ export class TicTacToeComponent {
     this.footerNote.className = "footer-note";
     this.footerNote.textContent = "Tap a cell when it's your turn.";
 
+    // History screen
+    this.historyArea.className = "history-area";
+    this.historyArea.id = "historyArea";
+    this.historyTitle.textContent = "Game History";
+    this.historyDesc.className = "history-desc";
+    this.historyDesc.textContent = "Previous games for this player:";
+    this.historyTable.id = "historyTable";
+    this.historyTable.className = "history-table";
+
+    this.historyThead.innerHTML = `
+    <tr>
+      <th>#</th>
+      <th>Game ID</th>
+    </tr>
+    `;
+
+    this.historyTbody.id = "historyTbody";
+    this.historyBack.id = "historyBackBtn";
+    this.historyBack.textContent = "Back to Menu";
+
+    // Moves section attrs
+    this.movesTitle.textContent = "Moves";
+    this.movesDesc.className = "history-desc";
+    this.movesDesc.textContent = "Click a game to load its moves.";
+    this.movesTable.className = "history-table";
+    this.movesTable.id = "movesTable";
+    this.movesThead.innerHTML = `
+    <tr>
+      <th>#</th>
+      <th>Time</th>
+      <th>Player</th>
+      <th>Symbol</th>
+      <th>Location</th>
+    </tr>
+    `;
+    this.movesTbody.id = "movesTbody";
+
+    this.movesWrap.id = "movesScrollWrap";
+    this.movesWrap.className = "table-scroll-wrap";
+
+    // Replay area
+    this.replayArea.id = "replayArea";
+    this.replayArea.className = "replay-area";
+    this.replayTitle.textContent = "Replay";
+    this.playReplayBtn.id = "playReplayBtn";
+    this.playReplayBtn.textContent = "Play replay";
+    this.replayBackBtn.id = "replayBackBtn";
+    this.replayBackBtn.textContent = "Back";
+    this.replayBoard.id = "replayBoard";
+    this.replayBoard.className = "board replay-board"; // reuse board styles, smaller
+
     // overlay / modal
     this.overlay.id = "overlay";
     this.overlay.classList.add("overlay", "hidden");
@@ -211,6 +285,34 @@ export class TicTacToeComponent {
     this.app.appendChild(this.header);
     this.app.appendChild(this.main);
 
+    // build history table
+    this.historyTable.appendChild(this.historyThead);
+    this.historyTable.appendChild(this.historyTbody);
+    this.historyArea.appendChild(this.historyTitle);
+    this.historyArea.appendChild(this.historyDesc);
+    this.historyArea.appendChild(this.historyTable);
+    this.historyArea.appendChild(this.historyBack);
+
+    // Replay section
+    this.replayArea.appendChild(this.replayTitle);
+    this.replayArea.appendChild(this.playReplayBtn);
+    this.replayArea.appendChild(this.replayBoard);
+    this.replayArea.appendChild(this.replayBackBtn);
+
+    // Put replay under the existing History area
+    this.historyArea.appendChild(this.replayArea);
+
+    // Add to main layout
+    this.main.appendChild(this.historyArea);
+
+    // Moves section
+    this.movesTable.appendChild(this.movesThead);
+    this.movesTable.appendChild(this.movesTbody);
+    this.movesWrap.appendChild(this.movesTable);
+    this.historyArea.appendChild(this.movesTitle);
+    this.historyArea.appendChild(this.movesDesc);
+    this.historyArea.appendChild(this.movesWrap);
+
     // modal / overlay
     this.modal.appendChild(this.modalTitle);
     this.modal.appendChild(this.modalMessage);
@@ -240,15 +342,20 @@ export class TicTacToeComponent {
 
   // NEW: page switches
   showMenu() {
-    this.app.classList.remove("game-view");
+    this.app.classList.remove("game-view", "history-view");
     this.app.classList.add("menu-view");
     this.moveStatusToPanel();
   }
 
   showGame() {
-    this.app.classList.remove("menu-view");
+    this.app.classList.remove("menu-view", "history-view");
     this.app.classList.add("game-view");
     this.moveStatusToHud();
+  }
+
+  showHistory() {
+    this.app.classList.remove("menu-view", "game-view");
+    this.app.classList.add("history-view");
   }
 
   // Optional: wire buttons for demo navigation
