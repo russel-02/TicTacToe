@@ -24,7 +24,6 @@ const historyBackBtn = document.getElementById("historyBackBtn");
 const historyTbody = document.getElementById("historyTbody");
 const historyAreaEl = document.getElementById("historyArea");
 const movesTbody = document.getElementById("movesTbody");
-const movesTable = document.getElementById("movesTable");
 const movesWrap = document.getElementById("movesScrollWrap");
 // History replay elements
 const replayAreaEl = document.getElementById("replayArea");
@@ -49,8 +48,19 @@ class TicTacToeApp {
       playersLastDropTime: null,
       playerId: null,
     };
-    this.history = { selectedGameId: null, selectedMoves: [] };
-    this._replay = { timer: null, idx: 0, playing: false };
+    this.history = {
+      selectedGameId: null,
+      selectedMoves: [],
+      gameIds: [], // NEW: ordered list of game IDs in history
+      selectedIdx: -1, // NEW: index of currently selected game
+    };
+    this._replay = {
+      timer: null,
+      finalTimer: null,
+      nextTimer: null,
+      idx: 0,
+      playing: false,
+    };
     this.autoRestartTimer = null;
     this.isAutoRestarting = false;
 
@@ -137,7 +147,10 @@ class TicTacToeApp {
 
   async startSession(isCreate) {
     let key = (gameKeyInput.value || "").trim();
-    const enteredName = (playerNameInput.value || "").trim();
+    const enteredName = (playerNameInput.value || "").replace(
+      /[^A-Za-z0-9]+/g,
+      ""
+    );
 
     if (isCreate) {
       if (!enteredName) {
@@ -854,7 +867,7 @@ class TicTacToeApp {
     }
   }
 
-  async loadGameDetails(gameId) {
+  async loadGameDetails(gameId, idx = null) {
     if (!gameId) return;
 
     // Fetch details
@@ -900,6 +913,17 @@ class TicTacToeApp {
     // Save for replay and show the replay area (board stays hidden until play)
     this.history.selectedGameId = gameId;
     this.history.selectedMoves = moves;
+
+    // NEW: remember which index we’re on
+    if (idx !== null && idx !== undefined) {
+      this.history.selectedIdx = idx;
+    } else {
+      const i = Array.isArray(this.history.gameIds)
+        ? this.history.gameIds.indexOf(String(gameId).trim())
+        : -1;
+      this.history.selectedIdx = i;
+    }
+
     if (replayAreaEl) {
       replayAreaEl.classList.add("active"); // show area so button is visible
       replayAreaEl.classList.remove("playing"); // ensure board is hidden until play
@@ -1027,7 +1051,8 @@ class TicTacToeApp {
     if (!this._replay.playing) return;
 
     const moves = this.history.selectedMoves || [];
-    // If interval ticks after we've already consumed all moves, just finalize with pause
+
+    // If all moves are consumed -> finish this gameId
     if (this._replay.idx >= moves.length) {
       if (this._replay.timer) {
         clearInterval(this._replay.timer);
@@ -1036,7 +1061,8 @@ class TicTacToeApp {
       if (!this._replay.finalTimer) {
         this._replay.finalTimer = setTimeout(() => {
           this._replay.finalTimer = null;
-          this.stopReplay(true, true); // finished + hide area (keep true if you want it to go back)
+          // Done with this gameId; end replay. Change 'true' to 'false' if you don't want to hide the replay area.
+          this.stopReplay(true, true);
         }, REPLAY_FINAL_PAUSE_MS);
       }
       return;
@@ -1055,9 +1081,11 @@ class TicTacToeApp {
       }
     }
 
-    // If winner/draw or last move placed -> pause, then stop
-    const result = utils.checkWinner(this._replay.board);
-    if (result || this._replay.idx >= moves.length) {
+    // If winner/draw or last move placed -> pause, then either continue within same id or finish
+    const result = utils.checkWinner(this._replay.board); // "X" | "O" | "draw" | null
+    const noMoreMoves = this._replay.idx >= moves.length;
+
+    if (result || noMoreMoves) {
       if (this._replay.timer) {
         clearInterval(this._replay.timer);
         this._replay.timer = null;
@@ -1065,7 +1093,22 @@ class TicTacToeApp {
       if (!this._replay.finalTimer) {
         this._replay.finalTimer = setTimeout(() => {
           this._replay.finalTimer = null;
-          this.stopReplay(true, true); // finished + hide area
+
+          if (result && !noMoreMoves) {
+            // Round ended but there are still moves left in this gameId -> next round
+            this._replay.board = utils.emptyBoard();
+            this.replayUI.update(this._replay.board);
+
+            // Resume the interval and continue
+            this._replay.timer = setInterval(
+              () => this._replayStep(),
+              REPLAY_STEP_MS
+            );
+            this._replayStep(); // kick off immediately for snappier UX
+          } else {
+            // No more moves for this gameId -> finish (do NOT advance to another id)
+            this.stopReplay(true, true);
+          }
         }, REPLAY_FINAL_PAUSE_MS);
       }
     }
@@ -1079,6 +1122,12 @@ class TicTacToeApp {
     if (this._replay.finalTimer) {
       clearTimeout(this._replay.finalTimer);
       this._replay.finalTimer = null;
+    }
+
+    // NEW: clear any between-games delay
+    if (this._replay.nextTimer) {
+      clearTimeout(this._replay.nextTimer);
+      this._replay.nextTimer = null;
     }
     this._replay.playing = false;
 
@@ -1126,7 +1175,7 @@ class TicTacToeApp {
   };
 
   async openHistory() {
-    const name = (playerNameInput.value || "").trim();
+    const name = (playerNameInput.value || "").replace(/[^A-Za-z0-9]+/g, "");
     if (!name) {
       modal.showOverlay(
         "Player name required",
@@ -1183,7 +1232,10 @@ class TicTacToeApp {
       return;
     }
 
+    // After parsing list in openHistory()
     const list = Array.isArray(data?.list) ? data.list : [];
+    // NEW: store ordered ids so we can auto-play to the next one
+    this.history.gameIds = list.map((item) => String(item?.id ?? "").trim());
     if (list.length === 0) {
       modal.showOverlay("No history", `No existing games for "${name}".`);
       setTimeout(() => {
@@ -1217,7 +1269,7 @@ class TicTacToeApp {
 
       tr.style.cursor = "pointer";
       tr.title = "Click to view moves";
-      tr.addEventListener("click", () => this.loadGameDetails(id)); // NEW
+      tr.addEventListener("click", () => this.loadGameDetails(id, idx)); // NEW: pass idx
 
       historyTbody.appendChild(tr);
     });
