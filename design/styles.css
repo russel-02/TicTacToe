@@ -610,6 +610,12 @@ button:hover {
   max-height: calc(100dvh - var(--app-offset) - var(--replay-ui));
 }
 
+/* Hide Back to Menu and Play Replay while a replay is running */
+.app.history-view .history-area:has(.replay-area.playing) #historyBackBtn,
+.replay-area.playing #playReplayBtn {
+  display: none !important;
+}
+
 /* For very short screens (e.g., landscape phones), reserve a bit less space for chrome */
 @media (max-height: 520px) {
   :root {
