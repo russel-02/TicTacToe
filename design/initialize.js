@@ -37,7 +37,9 @@ export class TicTacToeComponent {
 
     // status/scores
     this.panelSectionStatus = document.createElement("div");
+    this.yourKey = document.createElement("div"); // NEW
     this.yourRole = document.createElement("div");
+    this.yourName = document.createElement("div"); // NEW
     this.playersInfo = document.createElement("div");
     this.turnInfo = document.createElement("div");
 
@@ -133,9 +135,19 @@ export class TicTacToeComponent {
     // status section
     this.panelSectionStatus.className = "panel-section status-section";
     this.panelSectionStatus.id = "panelSectionStatus"; // NEW
+
+    this.yourKey.id = "yourKey"; // NEW
+    this.yourKey.className = "status-line";
+    this.yourKey.textContent = "Key: —";
+
     this.yourRole.id = "yourRole";
     this.yourRole.className = "status-line";
     this.yourRole.textContent = "Not connected";
+
+    this.yourName.id = "yourName"; // NEW
+    this.yourName.className = "status-line";
+    this.yourName.textContent = "Player Name: —";
+
     this.playersInfo.id = "playersInfo";
     this.playersInfo.className = "status-line";
     this.turnInfo.id = "turnInfo";
@@ -255,7 +267,9 @@ export class TicTacToeComponent {
     this.panelSection1.appendChild(this.row2); // Join + History
 
     // status section
-    this.panelSectionStatus.appendChild(this.yourRole); // permanently in the HUD
+    this.panelSectionStatus.appendChild(this.yourKey); // NEW
+    this.panelSectionStatus.appendChild(this.yourRole);
+    this.panelSectionStatus.appendChild(this.yourName); // NEW
     this.panelSectionStatus.appendChild(this.playersInfo);
     this.panelSectionStatus.appendChild(this.turnInfo);
     this.panelSectionStatus.appendChild(this.scores);

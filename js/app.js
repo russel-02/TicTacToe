@@ -6,8 +6,8 @@ import * as storage from "./storage.js";
 import * as utils from "./utils.js";
 import { BoardUI } from "./board.js";
 
-const REPLAY_STEP_MS = 2000; // 1 move every 2 seconds
-const REPLAY_FINAL_PAUSE_MS = 1200; // pause after last move before ending
+const REPLAY_STEP_MS = 2000;
+const REPLAY_FINAL_PAUSE_MS = 1200;
 const gameKeyInput = document.getElementById("gameKey");
 const playerNameInput = document.getElementById("playerName");
 const copyKeyBtn = document.getElementById("copyKey");
@@ -25,7 +25,8 @@ const historyTbody = document.getElementById("historyTbody");
 const historyAreaEl = document.getElementById("historyArea");
 const movesTbody = document.getElementById("movesTbody");
 const movesWrap = document.getElementById("movesScrollWrap");
-// History replay elements
+const yourKeyEl = document.getElementById("yourKey");
+const yourNameEl = document.getElementById("yourName");
 const replayAreaEl = document.getElementById("replayArea");
 const replayBoardEl = document.getElementById("replayBoard");
 const playReplayBtn = document.getElementById("playReplayBtn");
@@ -63,17 +64,11 @@ class TicTacToeApp {
     };
     this.autoRestartTimer = null;
     this.isAutoRestarting = false;
-
-    // Guard so we handle game over only once per finished game.
     this._gameOverHandled = false;
-    // last active AbortController for polling
     this._lastPollController = null;
-    // prevent concurrent pollNow runs
     this._pollInProgress = false;
-
     this.boardUI = new BoardUI(boardEl, this.onCellClick.bind(this));
     this.replayUI = new BoardUI(replayBoardEl, () => {}); // no-op click handler
-
     this._bindUI();
     this.updateUIForRole();
   }
@@ -81,12 +76,14 @@ class TicTacToeApp {
   _bindUI() {
     copyKeyBtn.addEventListener("click", async () => {
       const val = (this.state?.gameKey || gameKeyInput?.value || "").trim();
-      if (val) {
-        modal.showOverlay("Game Key copied.");
+      if (!val) {
+        modal.showOverlay("Nothing to copy", "No game key yet.");
         return;
       }
       try {
         await navigator.clipboard.writeText(val);
+        modal.showOverlay("Game Key copied.");
+        setTimeout(() => modal.hideOverlay(), 900);
       } catch (e) {
         modal.showOverlay("Copy failed", "Could not copy to clipboard.");
       }
@@ -140,7 +137,6 @@ class TicTacToeApp {
         this.resetLocalState();
       } catch (e) {}
     };
-
     window.addEventListener("pagehide", this._sendResetOnUnload);
     window.addEventListener("beforeunload", this._sendResetOnUnload);
   }
@@ -165,26 +161,21 @@ class TicTacToeApp {
         return;
       }
       this.state.playerId = enteredName; // record it as player id
-      // Always generate a fresh key when creating
       key = utils.randomKey();
       gameKeyInput.value = key;
       this.state.gameKey = key;
 
-      // Try to copy to clipboard
       try {
         await navigator.clipboard.writeText(key);
-        // Tiny toast so users know it was copied (and auto-close it)
         modal.showOverlay("Key ready", "Game key copied to clipboard.");
         setTimeout(() => modal.hideOverlay(), 2000);
       } catch (e) {
-        // Fallback: show the key if copy is blocked
         modal.showOverlay(
           "Key ready",
           `Game key: <b>${key}</b><br>Copy failed — please copy it manually.`
         );
       }
     } else {
-      // Join flow needs a key
       if (!key) {
         modal.showOverlay(
           "Game key required",
@@ -196,7 +187,19 @@ class TicTacToeApp {
         }, 1000);
         return;
       }
-      if (enteredName) this.state.playerId = enteredName;
+
+      if (!enteredName) {
+        modal.showOverlay(
+          "Player name required",
+          "Player input field should not be empty."
+        );
+        setTimeout(() => {
+          modal.hideOverlay();
+          this.returnToMenuFromModal();
+        }, 1200);
+        return;
+      }
+      this.state.playerId = enteredName;
     }
 
     createBtn.disabled = true;
@@ -244,7 +247,6 @@ class TicTacToeApp {
       if (!assigned && txt.length === 1 && /[XOxo]/.test(txt[0]))
         assigned = txt[0].toUpperCase();
 
-      // ---------- Create flow ----------
       if (isCreate) {
         if (assigned === "X") {
           this.state.isSpectator = false;
@@ -321,7 +323,6 @@ class TicTacToeApp {
         return;
       }
 
-      // ---------- Join flow ----------
       if (!isCreate) {
         if (assigned === "O") {
           let info = null;
@@ -569,7 +570,6 @@ class TicTacToeApp {
             !checkSaysStarted &&
             !hasTwoPlayers
           ) {
-            // ignore server board while waiting for opponent
           } else {
             this.state.board = parsed;
           }
@@ -590,10 +590,9 @@ class TicTacToeApp {
 
       const winner = utils.checkWinner(this.state.board);
       if (winner === "draw" || winner === "X" || winner === "O") {
-        if (this._gameOverHandled) {
-          return;
+        if (this._gameOverHandled && !["X", "O", "draw"].includes(winner)) {
+          this._gameOverHandled = false;
         }
-        this._gameOverHandled = true;
 
         this.state.gameOver = winner === "draw" ? "draw" : winner;
         this.state.started = false;
@@ -618,7 +617,6 @@ class TicTacToeApp {
 
       this.boardUI.update(this.state.board);
       this.updateUIForRole();
-      // if (this.state.started) modal.hideOverlay();
     } catch (e) {
       if (e && e.name === "AbortError") {
         return;
@@ -671,15 +669,14 @@ class TicTacToeApp {
         return;
       }
 
-      // Save this move to your WebService (non-blocking)
       if (this.state.playerId) {
-        const location = y * 3 + x; // 0..8
+        const location = y * 3 + x;
         api
           .wsSaveMove(
-            this.state.gameKey, // gameid = game key (text)
-            this.state.playerId, // player id from input (text)
-            this.state.myTile, // "X" or "O"
-            String(location) // "0".."8"
+            this.state.gameKey,
+            this.state.playerId,
+            this.state.myTile,
+            String(location)
           )
           .catch(() => {
             if (cfg.DEBUG) console.warn("[wsSaveMove] failed to save move");
@@ -693,11 +690,20 @@ class TicTacToeApp {
   }
 
   updateUIForRole() {
-    yourRoleEl.innerHTML = this.state.isSpectator
-      ? `Spectator — Key: <b>${this.state.gameKey || "—"}</b>`
-      : this.state.myTile
-      ? `Key: <b>${this.state.gameKey}</b> Role: <b>${this.state.myTile}</b>`
-      : "Not connected";
+    if (yourKeyEl) {
+      yourKeyEl.innerHTML = `Key: <b>${this.state.gameKey || "—"}</b>`;
+    }
+    if (yourRoleEl) {
+      const role = this.state.isSpectator
+        ? "Spectator"
+        : this.state.myTile || "—";
+      yourRoleEl.innerHTML = `Role: <b>${role}</b>`;
+    }
+    if (yourNameEl) {
+      yourNameEl.innerHTML = `Player Name: <b>${
+        this.state.playerId || "—"
+      }</b>`;
+    }
 
     const playersDisplay =
       typeof this.state.playersPresent === "number"
@@ -732,7 +738,6 @@ class TicTacToeApp {
 
     const connected = !!this.state.gameKey;
     createBtn.disabled = connected;
-
     this.loadScores();
     scoresEl.innerHTML = `Scores — X: ${this.state.scores.X} &nbsp; O: ${this.state.scores.O} &nbsp; Draws: ${this.state.scores.draws}`;
   }
@@ -859,18 +864,15 @@ class TicTacToeApp {
         this.state.playersLastDropTime = null;
       }
     } catch (e) {
-      // ignore reset/recreate errors
     } finally {
       this.isAutoRestarting = false;
-      this._gameOverHandled = false;
+
       this.startPolling();
     }
   }
 
   async loadGameDetails(gameId, idx = null) {
     if (!gameId) return;
-
-    // Fetch details
     let res = null;
     try {
       res = await api.wsGetGame(gameId);
@@ -881,7 +883,6 @@ class TicTacToeApp {
     }
 
     if (!res || !res.ok) {
-      // 402: not found
       if (res && res.status === 402) {
         modal.showOverlay("No records", "No moves found for this game.");
         setTimeout(() => modal.hideOverlay(), 1000);
@@ -892,7 +893,6 @@ class TicTacToeApp {
       return;
     }
 
-    // Parse JSON
     let data = null;
     try {
       data = JSON.parse(res.text || "{}");
@@ -903,18 +903,14 @@ class TicTacToeApp {
     }
 
     const moves = Array.isArray(data?.list) ? data.list.slice() : [];
-    // Sort by date ascending
     moves.sort((a, b) => {
       const da = a && a.datesaved ? new Date(a.datesaved).getTime() : 0;
       const db = b && b.datesaved ? new Date(b.datesaved).getTime() : 0;
       return da - db;
     });
-
-    // Save for replay and show the replay area (board stays hidden until play)
     this.history.selectedGameId = gameId;
     this.history.selectedMoves = moves;
 
-    // NEW: remember which index we’re on
     if (idx !== null && idx !== undefined) {
       this.history.selectedIdx = idx;
     } else {
@@ -931,7 +927,6 @@ class TicTacToeApp {
 
     if (historyAreaEl) historyAreaEl.classList.remove("replay-playing");
 
-    // Stop any running replay
     if (this._replay && this._replay.timer) {
       this.stopReplay(false, false); // stop but keep area visible
     }
@@ -954,7 +949,6 @@ class TicTacToeApp {
       tr.appendChild(td);
       movesTbody.appendChild(tr);
 
-      // Reset scroll state
       if (movesWrap) {
         movesWrap.classList.remove("scroll");
         movesWrap.style.maxHeight = "";
@@ -977,7 +971,6 @@ class TicTacToeApp {
       const tdSym = document.createElement("td");
       tdSym.textContent = (m?.symbol || "").trim();
 
-      // Location (just the index 0..8)
       const tdLoc = document.createElement("td");
       const loc = Number(m?.location);
       tdLoc.textContent = Number.isFinite(loc)
@@ -992,11 +985,9 @@ class TicTacToeApp {
       movesTbody.appendChild(tr);
     });
 
-    // NEW: If more than 5 moves, enable scroll with dynamic max height
     if (movesWrap) {
       const rows = movesTbody.querySelectorAll("tr");
       if (rows.length > 5) {
-        // Measure row and header heights to fit 5 rows visible
         const firstRowH = rows[0]?.offsetHeight || 40;
         const headH =
           document.querySelector("#movesTable thead")?.offsetHeight || 34;
@@ -1020,11 +1011,7 @@ class TicTacToeApp {
       setTimeout(() => modal.hideOverlay(), 1200);
       return;
     }
-
-    // Stop any existing replay
     this.stopReplay(false);
-
-    // Prepare state
     this._replay.idx = 0;
     this._replay.playing = true;
     this._replay.board = utils.emptyBoard();
@@ -1033,16 +1020,13 @@ class TicTacToeApp {
       this._replay.finalTimer = null;
     }
 
-    // Show replay area and reset board view
     if (replayAreaEl) replayAreaEl.classList.add("active", "playing");
     this.replayUI.update(this._replay.board);
 
     if (historyAreaEl) historyAreaEl.classList.add("replay-playing");
 
-    // Disable play button during playback
     if (playReplayBtn) playReplayBtn.disabled = true;
 
-    // Do first step immediately, then every REPLAY_STEP_MS
     this._replayStep();
     this._replay.timer = setInterval(() => this._replayStep(), REPLAY_STEP_MS);
   }
@@ -1052,7 +1036,6 @@ class TicTacToeApp {
 
     const moves = this.history.selectedMoves || [];
 
-    // If all moves are consumed -> finish this gameId
     if (this._replay.idx >= moves.length) {
       if (this._replay.timer) {
         clearInterval(this._replay.timer);
@@ -1061,14 +1044,12 @@ class TicTacToeApp {
       if (!this._replay.finalTimer) {
         this._replay.finalTimer = setTimeout(() => {
           this._replay.finalTimer = null;
-          // Done with this gameId; end replay. Change 'true' to 'false' if you don't want to hide the replay area.
           this.stopReplay(true, true);
         }, REPLAY_FINAL_PAUSE_MS);
       }
       return;
     }
 
-    // Apply next move
     const m = moves[this._replay.idx++];
     const sym = String(m?.symbol || "").toUpperCase() === "O" ? "O" : "X";
     const loc = Number(m?.location);
@@ -1081,7 +1062,6 @@ class TicTacToeApp {
       }
     }
 
-    // If winner/draw or last move placed -> pause, then either continue within same id or finish
     const result = utils.checkWinner(this._replay.board); // "X" | "O" | "draw" | null
     const noMoreMoves = this._replay.idx >= moves.length;
 
@@ -1095,18 +1075,14 @@ class TicTacToeApp {
           this._replay.finalTimer = null;
 
           if (result && !noMoreMoves) {
-            // Round ended but there are still moves left in this gameId -> next round
             this._replay.board = utils.emptyBoard();
             this.replayUI.update(this._replay.board);
-
-            // Resume the interval and continue
             this._replay.timer = setInterval(
               () => this._replayStep(),
               REPLAY_STEP_MS
             );
             this._replayStep(); // kick off immediately for snappier UX
           } else {
-            // No more moves for this gameId -> finish (do NOT advance to another id)
             this.stopReplay(true, true);
           }
         }, REPLAY_FINAL_PAUSE_MS);
@@ -1124,7 +1100,6 @@ class TicTacToeApp {
       this._replay.finalTimer = null;
     }
 
-    // NEW: clear any between-games delay
     if (this._replay.nextTimer) {
       clearTimeout(this._replay.nextTimer);
       this._replay.nextTimer = null;
@@ -1148,9 +1123,6 @@ class TicTacToeApp {
     }
   }
 
-  // helper to format ISO string to readable local time
-
-  // Toggle views
   showMenuView() {
     const appRoot = document.querySelector(".app");
     if (appRoot) {
@@ -1167,7 +1139,6 @@ class TicTacToeApp {
     }
   }
 
-  // Use this for modal close -> go to menu
   returnToMenuFromModal = () => {
     try {
       this.exitGame();
@@ -1184,11 +1155,8 @@ class TicTacToeApp {
       setTimeout(() => modal.hideOverlay(), 1200);
       return;
     }
-
-    // Optional: remember this as playerId
     this.state.playerId = name;
 
-    // Fetch history via your WebService
     let res = null;
     try {
       res = await api.wsListGames(name);
@@ -1198,9 +1166,7 @@ class TicTacToeApp {
       return;
     }
 
-    // No games (402) -> show modal and keep user on menu
     if (!res || !res.ok) {
-      // 402: Record not found
       if (res && res.status === 402) {
         modal.showOverlay("No history", `No existing games for "${name}".`);
         setTimeout(() => {
@@ -1210,7 +1176,6 @@ class TicTacToeApp {
         return;
       }
 
-      // Other errors
       modal.showOverlay("Error", res?.text || "Failed to load history.");
       setTimeout(() => {
         modal.hideOverlay();
@@ -1219,7 +1184,6 @@ class TicTacToeApp {
       return;
     }
 
-    // Parse JSON
     let data = null;
     try {
       data = JSON.parse(res.text || "{}");
@@ -1232,9 +1196,7 @@ class TicTacToeApp {
       return;
     }
 
-    // After parsing list in openHistory()
     const list = Array.isArray(data?.list) ? data.list : [];
-    // NEW: store ordered ids so we can auto-play to the next one
     this.history.gameIds = list.map((item) => String(item?.id ?? "").trim());
     if (list.length === 0) {
       modal.showOverlay("No history", `No existing games for "${name}".`);
@@ -1245,7 +1207,6 @@ class TicTacToeApp {
       return;
     }
 
-    // Fill table and show screen
     this.renderHistoryTable(list);
     this.showHistoryView();
   }
@@ -1274,7 +1235,6 @@ class TicTacToeApp {
       historyTbody.appendChild(tr);
     });
 
-    // Clear previous moves when listing games
     if (movesTbody) movesTbody.innerHTML = "";
     const movesTitleEl = document.querySelector(".history-area h3");
     if (movesTitleEl) movesTitleEl.textContent = "Moves";

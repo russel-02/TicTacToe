@@ -8,7 +8,7 @@
 
 @font-face {
   font-family: "Arcade";
-  src: url("/font/HyperspaceBold-GM0g.ttf") format("truetype");
+  src: url("/font/GamePlayed-vYL7.ttf") format("truetype");
   font-weight: normal;
   font-style: normal;
   font-display: swap;
@@ -179,6 +179,7 @@ button {
   min-height: 40px;
   font-size: clamp(12px, 2vmin, 16px);
   touch-action: manipulation;
+  font-family: Arcade;
 }
 #createBtn,
 #joinBtn,
@@ -210,12 +211,13 @@ button:hover {
 }
 .status-line {
   font-size: clamp(12px, 1.9vmin, 15px);
-  color: var(--muted);
+  color: rgba(255, 255, 255, 0.8);
   margin: clamp(4px, 1vmin, 6px) 0;
 }
+
 .scores {
   font-size: clamp(12px, 1.8vmin, 13px);
-  color: var(--muted);
+  color: rgba(0, 229, 255, 0.8);
   margin: clamp(4px, 1vmin, 6px) 0;
 }
 
