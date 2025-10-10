@@ -6,7 +6,7 @@ import * as storage from "./storage.js";
 import * as utils from "./utils.js";
 import { BoardUI } from "./board.js";
 
-const REPLAY_STEP_MS = 2000;
+const REPLAY_STEP_MS = 2000; // 1 move every 2 seconds
 const REPLAY_FINAL_PAUSE_MS = 1200;
 const gameKeyInput = document.getElementById("gameKey");
 const playerNameInput = document.getElementById("playerName");
@@ -27,6 +27,7 @@ const movesTbody = document.getElementById("movesTbody");
 const movesWrap = document.getElementById("movesScrollWrap");
 const yourKeyEl = document.getElementById("yourKey");
 const yourNameEl = document.getElementById("yourName");
+// History replay elements
 const replayAreaEl = document.getElementById("replayArea");
 const replayBoardEl = document.getElementById("replayBoard");
 const playReplayBtn = document.getElementById("playReplayBtn");
@@ -164,7 +165,6 @@ class TicTacToeApp {
       key = utils.randomKey();
       gameKeyInput.value = key;
       this.state.gameKey = key;
-
       try {
         await navigator.clipboard.writeText(key);
         modal.showOverlay("Key ready", "Game key copied to clipboard.");
@@ -570,6 +570,7 @@ class TicTacToeApp {
             !checkSaysStarted &&
             !hasTwoPlayers
           ) {
+            // ignore server board while waiting for opponent
           } else {
             this.state.board = parsed;
           }
@@ -670,13 +671,13 @@ class TicTacToeApp {
       }
 
       if (this.state.playerId) {
-        const location = y * 3 + x;
+        const location = y * 3 + x; // 0..8
         api
           .wsSaveMove(
-            this.state.gameKey,
-            this.state.playerId,
-            this.state.myTile,
-            String(location)
+            this.state.gameKey, // gameid = game key (text)
+            this.state.playerId, // player id from input (text)
+            this.state.myTile, // "X" or "O"
+            String(location) // "0".."8"
           )
           .catch(() => {
             if (cfg.DEBUG) console.warn("[wsSaveMove] failed to save move");
@@ -903,6 +904,7 @@ class TicTacToeApp {
     }
 
     const moves = Array.isArray(data?.list) ? data.list.slice() : [];
+
     moves.sort((a, b) => {
       const da = a && a.datesaved ? new Date(a.datesaved).getTime() : 0;
       const db = b && b.datesaved ? new Date(b.datesaved).getTime() : 0;
@@ -971,6 +973,7 @@ class TicTacToeApp {
       const tdSym = document.createElement("td");
       tdSym.textContent = (m?.symbol || "").trim();
 
+      // Location (just the index 0..8)
       const tdLoc = document.createElement("td");
       const loc = Number(m?.location);
       tdLoc.textContent = Number.isFinite(loc)
@@ -1011,6 +1014,7 @@ class TicTacToeApp {
       setTimeout(() => modal.hideOverlay(), 1200);
       return;
     }
+
     this.stopReplay(false);
     this._replay.idx = 0;
     this._replay.playing = true;
@@ -1155,8 +1159,8 @@ class TicTacToeApp {
       setTimeout(() => modal.hideOverlay(), 1200);
       return;
     }
-    this.state.playerId = name;
 
+    this.state.playerId = name;
     let res = null;
     try {
       res = await api.wsListGames(name);
